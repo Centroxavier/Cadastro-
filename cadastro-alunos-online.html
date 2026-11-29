@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="pt-MZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadastro de Alunos</title>
+<style>
+:root{
+  --bg:#F2F5F3; --surface:#FFFFFF; --ink:#14201B; --muted:#5A6A62;
+  --green:#0E5A3A; --on-green:#FFFFFF; --yellow:#F5B800; --red:#C0302B;
+  --line:#D8E0DB; --soft:#E7EFEA;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0E1512; --surface:#16201B; --ink:#E7EEE9; --muted:#9AAAA1;
+        --green:#1F8A5B; --line:#26342D; --soft:#1D2A24; --red:#E0605B;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;line-height:1.2;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+
+.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.bandeira{display:flex;height:10px}
+.bandeira i{flex:1}.bandeira i:nth-child(1){background:#0E7A4B}.bandeira i:nth-child(2){background:#F5B800}.bandeira i:nth-child(3){background:#111}
+.login-body{padding:28px 26px 26px}
+.login h1{font-size:1.6rem}
+.login .slogan{font-family:Georgia,serif;font-style:italic;color:var(--muted);margin:6px 0 22px}
+.login label{display:block;font-weight:600;margin:12px 0 6px}
+.erro{color:var(--red);min-height:1.4em;margin:8px 0 0;font-size:.95rem}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:6px 0;margin-top:10px}
+
+.top{background:var(--green);color:var(--on-green);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px}
+.top strong{display:block;font-family:Georgia,serif;font-size:1.1rem}
+.top span{font-size:.85rem;opacity:.85;font-style:italic}
+.tabs{display:flex;gap:4px;overflow-x:auto;background:var(--surface);border-bottom:1px solid var(--line);padding:0 12px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 14px;cursor:pointer;white-space:nowrap;color:var(--muted);font-weight:600}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--yellow)}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+.sub{color:var(--muted);margin:4px 0 18px}
+
+.btn{background:var(--green);color:var(--on-green);border:0;border-radius:6px;padding:10px 16px;font-weight:600;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.peq{padding:6px 10px;font-size:.88rem}
+.top .btn{background:rgba(255,255,255,.16)}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=date],input[type=number],select,textarea{
+  width:100%;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+textarea{min-height:70px;resize:vertical}
+.barra{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.barra input{flex:2 1 200px}.barra select{flex:1 1 130px}
+
+.cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:22px}
+.cartao{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+.cartao b{display:block;font-family:Georgia,serif;font-size:1.9rem;line-height:1.1}
+.cartao small{color:var(--muted)}
+.painel2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.caixa{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px}
+.caixa h3{font-size:1.1rem;margin-bottom:12px}
+.turno{margin-bottom:14px}
+.turno .l{display:flex;justify-content:space-between;font-weight:600;margin-bottom:5px}
+.barra-oc{height:12px;background:var(--soft);border-radius:6px;overflow:hidden}
+.barra-oc i{display:block;height:100%;background:var(--green)}
+.barra-oc i.cheio{background:var(--red)}
+
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;min-width:640px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-size:.9rem}
+tr:last-child td{border-bottom:0}
+td.acc{white-space:nowrap}
+td.acc .btn{margin-right:4px}
+.vazio{padding:34px 16px;text-align:center;color:var(--muted)}
+.etq{display:inline-block;padding:2px 9px;border-radius:20px;font-size:.82rem;font-weight:600}
+.etq.ok{background:#CDEBDC;color:#0A4129}.etq.nao{background:#FBE0B8;color:#6B4300}
+@media (prefers-color-scheme:dark){.etq.ok{background:#1F4D38;color:#CDEBDC}.etq.nao{background:#4D3B14;color:#FBE0B8}}
+.resumo{display:flex;flex-wrap:wrap;gap:18px;margin:6px 0 14px;font-weight:600}
+
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);width:min(640px,94vw);padding:0;max-height:92vh}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.dlg-c{padding:22px}
+.grelha{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.grelha .full{grid-column:1/-1}
+.grelha label{display:block;font-weight:600;font-size:.92rem;margin-bottom:4px}
+.chk{display:flex;align-items:center;gap:10px}
+.chk input{width:20px;height:20px}
+.dlg-f{display:flex;justify-content:flex-end;gap:10px}
+@media (max-width:520px){.grelha{grid-template-columns:1fr}}
+
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:6px;z-index:50;max-width:92vw;text-align:center}
+.def{max-width:520px}
+.def .caixa{margin-bottom:16px}
+.def label{display:block;font-weight:600;margin:10px 0 4px}
+
+#printArea{display:none}
+@media print{
+  body>*:not(#printArea){display:none!important}
+  body{background:#fff;color:#000}
+  #printArea{display:block;font-family:Georgia,serif;color:#000}
+  #printArea h1{font-size:18pt;margin:0}
+  #printArea .sl{font-style:italic;margin:2px 0 14px}
+  #printArea table{min-width:0;font-size:10pt}
+  #printArea th,#printArea td{border:1px solid #444;padding:5px 7px;background:#fff;color:#000}
+  #printArea .ficha td:first-child{width:34%;font-weight:bold}
+  @page{margin:14mm}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="printArea"></div>
+<dialog id="dlg"></dialog>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, signOut,
+         onAuthStateChanged, sendPasswordResetEmail, updatePassword, reauthenticateWithCredential, EmailAuthProvider }
+  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot,
+         setDoc, deleteDoc, writeBatch }
+  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+/* =====================================================
+   CONFIGURAÇÃO — MUDE AQUI AS SUAS INFORMAÇÕES
+   ===================================================== */
+const CONFIG = {
+  centro: "Centro de Explicação Professor Xavier",
+  slogan: "Seguirei o Som das Letras",
+  local: "Nampula, Moçambique",
+  contacto: "",                      // ex.: "+258 84 000 0000"
+  prefixoNumero: "CPX",              // número do aluno: CPX-2027-001
+  anoLectivo: 2027,
+  taxaInscricao: 200,                // MT
+  mensalidade: 300,                  // MT (valor sugerido ao registar)
+  turnos: ["Manhã", "Tarde 1", "Tarde 2"],
+  alunosPorTurno: 25,
+  classes: ["Pré","1.ª classe","2.ª classe","3.ª classe","4.ª classe","5.ª classe","6.ª classe",
+            "7.ª classe","8.ª classe","9.ª classe","10.ª classe","11.ª classe","12.ª classe"]
+};
+
+/* Ligação ao Firebase — não mexer */
+const FIREBASE = {
+  apiKey: "AIzaSyBzzljWC8RYF3aNUTtr7VEMTXq6_AIV3vQ",
+  authDomain: "centro-xavier.firebaseapp.com",
+  projectId: "centro-xavier",
+  storageBucket: "centro-xavier.firebasestorage.app",
+  messagingSenderId: "162236136560",
+  appId: "1:162236136560:web:b10c90cbea73373a4d08b5"
+};
+/* ===================================================== */
+
+const app = initializeApp(FIREBASE);
+const auth = getAuth(app);
+const fs = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+await setPersistence(auth, browserSessionPersistence).catch(() => {});
+
+const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mt = n => new Intl.NumberFormat("pt-PT").format(Number(n)||0) + " MT";
+const hoje = () => new Date().toISOString().slice(0,10);
+const dataPT = d => d ? d.split("-").reverse().join("/") : "";
+const opcoes = (arr, sel, vazio) => (vazio ? `<option value="">${vazio}</option>` : "") +
+  arr.map(o => `<option ${o===sel?"selected":""}>${esc(o)}</option>`).join("");
+
+/* Dados em memória (espelho da base de dados) */
+let alunos = [];
+let pag = {};                       // pag[alunoId][AAAA-MM] = {valor, data}
+let carregado = { a:false, p:false };
+let unsubs = [];
+let utilizador = null;
+
+let view = "painel";
+let filtro = { q:"", classe:"", turno:"" };
+let mesSel = (new Date().getFullYear() === CONFIG.anoLectivo) ? new Date().getMonth() : 0;
+const chave = m => CONFIG.anoLectivo + "-" + String(m+1).padStart(2,"0");
+
+function toast(msg){
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
+}
+const erroGravar = e => { console.error(e); toast("Não foi possível guardar. Verifique a ligação e as regras da base de dados."); };
+
+/* ---------- Entrada ---------- */
+function mostrarLogin(){
+  $("#app").innerHTML = `
+  <div class="login-wrap"><div class="login">
+    <div class="bandeira"><i></i><i></i><i></i></div>
+    <div class="login-body">
+      <h1>${esc(CONFIG.centro)}</h1>
+      <p class="slogan">${esc(CONFIG.slogan)}</p>
+      <form id="fLogin">
+        <label for="em">Email</label>
+        <input id="em" type="email" autocomplete="username" required autofocus>
+        <label for="pw">Senha</label>
+        <input id="pw" type="password" autocomplete="current-password" required>
+        <p class="erro" id="erroLogin" role="alert"></p>
+        <button class="btn" id="bLogin" style="width:100%;margin-top:6px">Entrar</button>
+      </form>
+      <button class="link" id="esqueci" type="button">Esqueci a senha</button>
+    </div>
+  </div></div>`;
+  $("#fLogin").onsubmit = async e => {
+    e.preventDefault();
+    const b = $("#bLogin"); b.disabled = true; $("#erroLogin").textContent = "";
+    try{
+      await signInWithEmailAndPassword(auth, $("#em").value.trim(), $("#pw").value);
+    }catch(err){
+      const c = err.code || "";
+      $("#erroLogin").textContent =
+        c === "auth/network-request-failed" ? "Sem internet. Ligue-se e tente de novo." :
+        c === "auth/too-many-requests" ? "Muitas tentativas. Espere uns minutos." :
+        "Email ou senha incorrectos.";
+      b.disabled = false; $("#pw").select();
+    }
+  };
+  $("#esqueci").onclick = async () => {
+    const em = $("#em").value.trim() || prompt("Escreva o seu email:");
+    if(!em) return;
+    try{ await sendPasswordResetEmail(auth, em); }catch(e){}
+    toast("Se o email existir, enviámos um link para redefinir a senha.");
+  };
+}
+
+/* ---------- Ligação aos dados ---------- */
+function ligar(){
+  const falha = e => { console.error(e); toast("Sem permissão para ler os dados. Veja as regras da base de dados."); };
+  unsubs.push(onSnapshot(collection(fs, "alunos"), s => {
+    alunos = s.docs.map(d => ({ id:d.id, ...d.data() })); carregado.a = true; refresh();
+  }, falha));
+  unsubs.push(onSnapshot(collection(fs, "pagamentos"), s => {
+    pag = {}; s.forEach(d => { const p = d.data(); (pag[p.alunoId] ||= {})[p.mes] = { valor:p.valor, data:p.data }; });
+    carregado.p = true; refresh();
+  }, falha));
+}
+function desligar(){ unsubs.forEach(u => u()); unsubs = []; alunos = []; pag = {}; carregado = { a:false, p:false }; }
+function refresh(){
+  if(!$("#main")) return;
+  if(view === "painel") vPainel(); else if(view === "alunos") tabelaAlunos(); else if(view === "pagamentos") listaPag();
+}
+
+onAuthStateChanged(auth, u => {
+  utilizador = u;
+  if(u){ desligar(); view = "painel"; ligar(); render(); }
+  else { desligar(); mostrarLogin(); }
+});
+
+/* ---------- Estrutura ---------- */
+function render(){
+  const abas = [["painel","Painel"],["alunos","Alunos"],["pagamentos","Mensalidades"],["definicoes","Definições"]];
+  $("#app").innerHTML = `
+    <header class="top">
+      <div><strong>${esc(CONFIG.centro)}</strong><span>${esc(CONFIG.slogan)} · Ano lectivo ${CONFIG.anoLectivo}</span></div>
+      <button class="btn peq" data-act="sair">Sair</button>
+    </header>
+    <nav class="tabs">${abas.map(([k,n]) => `<button class="${view===k?"on":""}" data-go="${k}">${n}</button>`).join("")}</nav>
+    <main id="main"></main>`;
+  ({ painel:vPainel, alunos:vAlunos, pagamentos:vPag, definicoes:vDef })[view]();
+}
+const aCarregar = () => !(carregado.a && carregado.p);
+
+/* ---------- Painel ---------- */
+function vPainel(){
+  const k = chave(mesSel);
+  const pagos = alunos.filter(a => pag[a.id]?.[k]);
+  const recebido = pagos.reduce((s,a) => s + pag[a.id][k].valor, 0);
+  const esperado = alunos.reduce((s,a) => s + Number(a.mensalidade||0), 0);
+  const inscPend = alunos.filter(a => !a.taxaPaga).length;
+  const porTurno = CONFIG.turnos.map(t => [t, alunos.filter(a => a.turno === t).length]);
+  const porClasse = CONFIG.classes.map(c => [c, alunos.filter(a => a.classe === c).length]).filter(x => x[1] > 0);
+  $("#main").innerHTML = `
+    <h2>Painel</h2><p class="sub">${aCarregar() ? "A carregar dados…" : "Resumo do centro em " + CONFIG.anoLectivo}</p>
+    <div class="cartoes">
+      <div class="cartao"><b>${alunos.length}</b><small>alunos registados</small></div>
+      <div class="cartao"><b>${inscPend}</b><small>inscrições por pagar</small></div>
+      <div class="cartao"><b>${pagos.length}/${alunos.length}</b><small>mensalidades pagas em ${MESES[mesSel]}</small></div>
+      <div class="cartao"><b>${mt(recebido)}</b><small>recebido em ${MESES[mesSel]} (faltam ${mt(Math.max(esperado-recebido,0))})</small></div>
+    </div>
+    <div class="painel2">
+      <div class="caixa"><h3>Lotação dos turnos</h3>
+        ${porTurno.map(([t,n]) => `<div class="turno"><div class="l"><span>${esc(t)}</span><span>${n} / ${CONFIG.alunosPorTurno}</span></div>
+          <div class="barra-oc"><i class="${n>CONFIG.alunosPorTurno?"cheio":""}" style="width:${Math.min(100,n/CONFIG.alunosPorTurno*100)}%"></i></div></div>`).join("")}
+      </div>
+      <div class="caixa"><h3>Alunos por classe</h3>
+        ${porClasse.length ? `<table style="min-width:0">${porClasse.map(([c,n]) => `<tr><td>${esc(c)}</td><td><b>${n}</b></td></tr>`).join("")}</table>`
+          : `<p class="vazio">Ainda não há alunos. Vá a “Alunos” e registe o primeiro.</p>`}
+      </div>
+    </div>`;
+}
+
+/* ---------- Alunos ---------- */
+function listaFiltrada(ignorarClasse){
+  const q = filtro.q.toLowerCase();
+  return alunos.filter(a =>
+    (!q || ((a.nome||"")+" "+(a.numero||"")+" "+(a.encarregado||"")+" "+(a.contacto||"")).toLowerCase().includes(q)) &&
+    (ignorarClasse || !filtro.classe || a.classe === filtro.classe) &&
+    (!filtro.turno || a.turno === filtro.turno)
+  ).sort((a,b) => (a.nome||"").localeCompare(b.nome||"","pt"));
+}
+function vAlunos(){
+  $("#main").innerHTML = `
+    <h2>Alunos</h2><p class="sub">Registe, procure e edite os alunos do centro.</p>
+    <div class="barra">
+      <input id="q" type="text" placeholder="Procurar por nome, número ou encarregado" value="${esc(filtro.q)}">
+      <select id="fClasse">${opcoes(CONFIG.classes, filtro.classe, "Todas as classes")}</select>
+      <select id="fTurno">${opcoes(CONFIG.turnos, filtro.turno, "Todos os turnos")}</select>
+    </div>
+    <div class="barra">
+      <button class="btn" data-act="novo">Registar aluno</button>
+      <button class="btn sec" data-act="csv">Exportar para Excel (CSV)</button>
+      <button class="btn sec" data-act="imprimirLista">Imprimir lista</button>
+    </div>
+    <div class="resumo" id="resumoLista"></div>
+    <div class="scroll"><table><thead><tr><th>Nº</th><th>Nome</th><th>Classe</th><th>Turno</th><th>Encarregado</th><th>Inscrição</th><th></th></tr></thead>
+    <tbody id="corpo"></tbody></table></div>`;
+  $("#q").oninput = e => { filtro.q = e.target.value; tabelaAlunos(); };
+  $("#fClasse").onchange = e => { filtro.classe = e.target.value; tabelaAlunos(); };
+  $("#fTurno").onchange = e => { filtro.turno = e.target.value; tabelaAlunos(); };
+  tabelaAlunos();
+}
+function tabelaAlunos(){
+  const l = listaFiltrada();
+  $("#resumoLista").textContent = aCarregar() ? "A carregar dados…" : l.length + " aluno(s) na lista";
+  $("#corpo").innerHTML = l.length ? l.map(a => `<tr>
+    <td>${esc(a.numero)}</td>
+    <td><b>${esc(a.nome)}</b><br><small>${esc(a.sexo)}${a.nascimento ? " · " + idade(a.nascimento) : ""}</small></td>
+    <td>${esc(a.classe)}</td><td>${esc(a.turno)}</td>
+    <td>${esc(a.encarregado)}<br><small>${esc(a.contacto)}</small></td>
+    <td><span class="etq ${a.taxaPaga?"ok":"nao"}">${a.taxaPaga?"Paga":"Por pagar"}</span></td>
+    <td class="acc">
+      <button class="btn sec peq" data-act="editar" data-id="${a.id}">Editar</button>
+      <button class="btn sec peq" data-act="ficha" data-id="${a.id}">Ficha</button>
+      <button class="btn sec peq" data-act="eliminar" data-id="${a.id}">Eliminar</button>
+    </td></tr>`).join("")
+    : `<tr><td colspan="7" class="vazio">${aCarregar() ? "A carregar…" : "Nenhum aluno encontrado."}</td></tr>`;
+}
+function idade(d){
+  const n = new Date(d), h = new Date(); if(isNaN(n)) return "";
+  let a = h.getFullYear() - n.getFullYear(); const m = h.getMonth() - n.getMonth();
+  if(m < 0 || (m === 0 && h.getDate() < n.getDate())) a--;
+  return a + " anos";
+}
+function proximoNumero(){
+  const max = alunos.reduce((m,a) => Math.max(m, parseInt(String(a.numero||"").split("-").pop()) || 0), 0);
+  return `${CONFIG.prefixoNumero}-${CONFIG.anoLectivo}-${String(max+1).padStart(3,"0")}`;
+}
+
+function abrirForm(id){
+  const a = id ? alunos.find(x => x.id === id) : null;
+  const v = a || { nome:"", sexo:"Masculino", nascimento:"", classe:"", turno:"", encarregado:"", contacto:"", endereco:"",
+                   mensalidade:CONFIG.mensalidade, taxaPaga:false, dataInscricao:hoje(), obs:"" };
+  const d = $("#dlg");
+  d.innerHTML = `<form class="dlg-c" id="fAluno">
+    <h2>${a ? "Editar aluno" : "Registar aluno"}</h2>
+    <div class="grelha">
+      <div class="full"><label for="fNome">Nome completo</label><input id="fNome" type="text" required value="${esc(v.nome)}"></div>
+      <div><label for="fSexo">Sexo</label><select id="fSexo">${opcoes(["Masculino","Feminino"], v.sexo)}</select></div>
+      <div><label for="fNasc">Data de nascimento</label><input id="fNasc" type="date" value="${esc(v.nascimento)}"></div>
+      <div><label for="fClasseF">Classe</label><select id="fClasseF" required>${opcoes(CONFIG.classes, v.classe, "Escolher…")}</select></div>
+      <div><label for="fTurnoF">Turno</label><select id="fTurnoF" required>${opcoes(CONFIG.turnos, v.turno, "Escolher…")}</select></div>
+      <div><label for="fEnc">Encarregado de educação</label><input id="fEnc" type="text" value="${esc(v.encarregado)}"></div>
+      <div><label for="fCont">Contacto</label><input id="fCont" type="tel" value="${esc(v.contacto)}"></div>
+      <div class="full"><label for="fEnd">Bairro / endereço</label><input id="fEnd" type="text" value="${esc(v.endereco)}"></div>
+      <div><label for="fMens">Mensalidade (MT)</label><input id="fMens" type="number" min="0" value="${esc(v.mensalidade)}"></div>
+      <div><label for="fData">Data de inscrição</label><input id="fData" type="date" value="${esc(v.dataInscricao)}"></div>
+      <div class="full chk"><input id="fTaxa" type="checkbox" ${v.taxaPaga?"checked":""}><label for="fTaxa" style="margin:0">Taxa de inscrição paga (${mt(CONFIG.taxaInscricao)})</label></div>
+      <div class="full"><label for="fObs">Observações</label><textarea id="fObs">${esc(v.obs)}</textarea></div>
+    </div>
+    <div class="dlg-f"><button type="button" class="btn sec" data-act="fechar">Cancelar</button><button class="btn">Guardar aluno</button></div>
+  </form>`;
+  d.showModal();
+  $("#fAluno").onsubmit = e => {
+    e.preventDefault();
+    const nome = $("#fNome").value.trim(), turno = $("#fTurnoF").value, classe = $("#fClasseF").value;
+    if(!nome || !turno || !classe){ toast("Preencha nome, classe e turno."); return; }
+    const ocupados = alunos.filter(x => x.turno === turno && x.id !== id).length;
+    if(ocupados >= CONFIG.alunosPorTurno && !confirm(`O turno “${turno}” já tem ${ocupados} alunos (limite ${CONFIG.alunosPorTurno}). Registar mesmo assim?`)) return;
+    const dados = { nome, sexo:$("#fSexo").value, nascimento:$("#fNasc").value, classe, turno,
+      encarregado:$("#fEnc").value.trim(), contacto:$("#fCont").value.trim(), endereco:$("#fEnd").value.trim(),
+      mensalidade:Number($("#fMens").value)||0, taxaPaga:$("#fTaxa").checked, dataInscricao:$("#fData").value, obs:$("#fObs").value.trim() };
+    const ref = a ? doc(fs, "alunos", a.id) : doc(collection(fs, "alunos"));
+    if(!a) dados.numero = proximoNumero();
+    setDoc(ref, dados, { merge:true }).catch(erroGravar);
+    d.close(); toast("Aluno guardado.");
+  };
+}
+async function eliminar(id){
+  const a = alunos.find(x => x.id === id);
+  if(!a || !confirm(`Eliminar ${a.nome}? Esta acção apaga também os pagamentos dele, em todos os aparelhos.`)) return;
+  try{
+    const b = writeBatch(fs);
+    b.delete(doc(fs, "alunos", id));
+    Object.keys(pag[id] || {}).forEach(k => b.delete(doc(fs, "pagamentos", id + "_" + k)));
+    await b.commit(); toast("Aluno eliminado.");
+  }catch(e){ erroGravar(e); }
+}
+
+/* ---------- Mensalidades ---------- */
+function vPag(){
+  $("#main").innerHTML = `
+    <h2>Mensalidades</h2><p class="sub">Marque quem já pagou no mês escolhido.</p>
+    <div class="barra">
+      <select id="mes">${MESES.map((m,i) => `<option value="${i}" ${i===mesSel?"selected":""}>${m} ${CONFIG.anoLectivo}</option>`).join("")}</select>
+      <select id="fTurno">${opcoes(CONFIG.turnos, filtro.turno, "Todos os turnos")}</select>
+      <input id="q" type="text" placeholder="Procurar aluno" value="${esc(filtro.q)}">
+    </div>
+    <div class="resumo" id="resumoPag"></div>
+    <div class="scroll"><table><thead><tr><th>Aluno</th><th>Classe / turno</th><th>Mensalidade</th><th>Estado</th><th></th></tr></thead><tbody id="corpo"></tbody></table></div>`;
+  $("#mes").onchange = e => { mesSel = Number(e.target.value); listaPag(); };
+  $("#fTurno").onchange = e => { filtro.turno = e.target.value; listaPag(); };
+  $("#q").oninput = e => { filtro.q = e.target.value; listaPag(); };
+  listaPag();
+}
+function listaPag(){
+  const k = chave(mesSel), l = listaFiltrada(true);
+  const pagos = l.filter(a => pag[a.id]?.[k]);
+  const rec = pagos.reduce((s,a) => s + pag[a.id][k].valor, 0);
+  const esp = l.reduce((s,a) => s + Number(a.mensalidade||0), 0);
+  $("#resumoPag").innerHTML = `<span>Pagos: ${pagos.length}/${l.length}</span><span>Recebido: ${mt(rec)}</span><span>Em falta: ${mt(Math.max(esp-rec,0))}</span>`;
+  $("#corpo").innerHTML = l.length ? l.map(a => {
+    const p = pag[a.id]?.[k];
+    return `<tr><td><b>${esc(a.nome)}</b><br><small>${esc(a.numero)}</small></td>
+      <td>${esc(a.classe)}<br><small>${esc(a.turno)}</small></td><td>${mt(a.mensalidade)}</td>
+      <td><span class="etq ${p?"ok":"nao"}">${p ? "Pago em " + dataPT(p.data) : "Por pagar"}</span></td>
+      <td class="acc"><button class="btn ${p?"sec":""} peq" data-act="pagar" data-id="${a.id}">${p ? "Desfazer" : "Marcar como pago"}</button></td></tr>`;
+  }).join("") : `<tr><td colspan="5" class="vazio">${aCarregar() ? "A carregar…" : "Nenhum aluno encontrado."}</td></tr>`;
+}
+function pagar(id){
+  const k = chave(mesSel), ref = doc(fs, "pagamentos", id + "_" + k);
+  if(pag[id]?.[k]) deleteDoc(ref).catch(erroGravar);
+  else { const a = alunos.find(x => x.id === id);
+         setDoc(ref, { alunoId:id, mes:k, valor:Number(a.mensalidade)||0, data:hoje() }).catch(erroGravar); }
+}
+
+/* ---------- Definições ---------- */
+function vDef(){
+  $("#main").innerHTML = `
+    <h2>Definições</h2><p class="sub">Sessão iniciada como <b>${esc(utilizador?.email)}</b>.</p>
+    <div class="def">
+      <div class="caixa"><h3>Mudar senha</h3>
+        <form id="fSenha" autocomplete="off">
+          <label for="sAt">Senha actual</label><input id="sAt" type="password" required>
+          <label for="sNv">Nova senha (mínimo 6 caracteres)</label><input id="sNv" type="password" required minlength="6">
+          <label for="sCf">Repetir nova senha</label><input id="sCf" type="password" required>
+          <button class="btn" style="margin-top:14px">Guardar nova senha</button>
+        </form></div>
+      <div class="caixa"><h3>Cópia de segurança</h3>
+        <p class="sub" style="margin-top:0">Os dados estão na internet e aparecem em todos os aparelhos. Mesmo assim, descarregue uma cópia de vez em quando e guarde-a fora do telemóvel.</p>
+        <button class="btn" data-act="backup">Descarregar cópia</button>
+        <label for="rest" style="margin-top:16px">Restaurar a partir de uma cópia</label>
+        <input id="rest" type="file" accept=".json,application/json">
+      </div>
+    </div>`;
+  $("#fSenha").onsubmit = async e => {
+    e.preventDefault();
+    const nv = $("#sNv").value;
+    if(nv !== $("#sCf").value) return toast("As senhas novas não coincidem.");
+    try{
+      await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(auth.currentUser.email, $("#sAt").value));
+      await updatePassword(auth.currentUser, nv);
+      e.target.reset(); toast("Senha alterada.");
+    }catch(err){ toast(err.code === "auth/network-request-failed" ? "Sem internet." : "A senha actual está incorrecta."); }
+  };
+  $("#rest").onchange = e => {
+    const f = e.target.files[0]; if(!f) return;
+    const r = new FileReader();
+    r.onload = async () => {
+      let d;
+      try{ d = JSON.parse(r.result); if(!Array.isArray(d.alunos) || !Array.isArray(d.pagamentos)) throw 0; }
+      catch(err){ return toast("Ficheiro inválido."); }
+      if(!confirm("Isto junta os dados da cópia aos actuais (e repõe os que tenham sido alterados). Continuar?")) return;
+      const ops = [
+        ...d.alunos.map(({id, ...resto}) => [doc(fs, "alunos", id), resto]),
+        ...d.pagamentos.map(({alunoId, mes, valor, data}) => [doc(fs, "pagamentos", alunoId + "_" + mes), { alunoId, mes, valor, data }])
+      ];
+      try{
+        for(let i = 0; i < ops.length; i += 400){
+          const b = writeBatch(fs); ops.slice(i, i+400).forEach(([ref, dados]) => b.set(ref, dados)); await b.commit();
+        }
+        toast("Cópia restaurada.");
+      }catch(err){ erroGravar(err); }
+    };
+    r.readAsText(f);
+  };
+}
+function descarregar(nome, conteudo, tipo){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([conteudo], { type:tipo }));
+  a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+}
+function backup(){
+  const pagamentos = [];
+  Object.entries(pag).forEach(([alunoId, meses]) => Object.entries(meses).forEach(([mes, p]) => pagamentos.push({ alunoId, mes, valor:p.valor, data:p.data })));
+  descarregar(`copia-${CONFIG.prefixoNumero}-${hoje()}.json`, JSON.stringify({ alunos, pagamentos }), "application/json");
+}
+
+/* ---------- Exportar e imprimir ---------- */
+function csv(){
+  const cab = ["Número","Nome","Sexo","Nascimento","Classe","Turno","Encarregado","Contacto","Endereço","Mensalidade","Taxa inscrição paga","Data inscrição","Observações"];
+  const lin = listaFiltrada().map(a => [a.numero,a.nome,a.sexo,a.nascimento,a.classe,a.turno,a.encarregado,a.contacto,a.endereco,a.mensalidade,a.taxaPaga?"Sim":"Não",a.dataInscricao,a.obs]);
+  const txt = [cab,...lin].map(r => r.map(c => `"${String(c ?? "").replace(/"/g,'""')}"`).join(";")).join("\r\n");
+  descarregar(`alunos-${CONFIG.anoLectivo}.csv`, "\uFEFF" + txt, "text/csv;charset=utf-8");
+}
+function cabecalhoImp(){
+  return `<h1>${esc(CONFIG.centro)}</h1><div class="sl">${esc(CONFIG.slogan)}${CONFIG.local ? " · " + esc(CONFIG.local) : ""}${CONFIG.contacto ? " · " + esc(CONFIG.contacto) : ""}</div>`;
+}
+function imprimir(html){ $("#printArea").innerHTML = html; window.print(); }
+function imprimirLista(){
+  const l = listaFiltrada();
+  imprimir(cabecalhoImp() + `<h2>Lista de alunos — ${CONFIG.anoLectivo}</h2><p>${l.length} aluno(s) · ${dataPT(hoje())}</p>
+    <table><thead><tr><th>Nº</th><th>Nome</th><th>Classe</th><th>Turno</th><th>Encarregado</th><th>Contacto</th></tr></thead><tbody>
+    ${l.map(a => `<tr><td>${esc(a.numero)}</td><td>${esc(a.nome)}</td><td>${esc(a.classe)}</td><td>${esc(a.turno)}</td><td>${esc(a.encarregado)}</td><td>${esc(a.contacto)}</td></tr>`).join("")}
+    </tbody></table>`);
+}
+function ficha(id){
+  const a = alunos.find(x => x.id === id); if(!a) return;
+  const linhas = [["Número",a.numero],["Nome",a.nome],["Sexo",a.sexo],["Data de nascimento",a.nascimento ? dataPT(a.nascimento) + " (" + idade(a.nascimento) + ")" : ""],
+    ["Classe",a.classe],["Turno",a.turno],["Encarregado de educação",a.encarregado],["Contacto",a.contacto],["Endereço",a.endereco],
+    ["Mensalidade",mt(a.mensalidade)],["Taxa de inscrição",a.taxaPaga ? "Paga" : "Por pagar"],["Data de inscrição",dataPT(a.dataInscricao)],["Observações",a.obs]];
+  imprimir(cabecalhoImp() + `<h2>Ficha de inscrição — ${CONFIG.anoLectivo}</h2><br>
+    <table class="ficha">${linhas.map(([k,v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>
+    <br><br><p>Assinatura do encarregado: ______________________________</p>`);
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener("click", e => {
+  const go = e.target.closest("[data-go]"); if(go){ view = go.dataset.go; render(); return; }
+  const b = e.target.closest("[data-act]"); if(!b) return;
+  const id = b.dataset.id;
+  ({ sair:() => signOut(auth), novo:() => abrirForm(), editar:() => abrirForm(id), eliminar:() => eliminar(id), ficha:() => ficha(id),
+     fechar:() => $("#dlg").close(), pagar:() => pagar(id), csv, imprimirLista, backup
+  })[b.dataset.act]?.();
+});
+</script>
+</body>
+</html>

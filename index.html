@@ -133,11 +133,28 @@ const CONFIG = {
   prefixoNumero: "CPX",              // número do aluno: CPX-2027-001
   anoLectivo: 2027,
   taxaInscricao: 200,                // MT
-  mensalidade: 300,                  // MT (valor sugerido ao registar)
-  turnos: ["Manhã", "Tarde 1", "Tarde 2"],
+  mensalidade: 450,                  // MT (usado só se uma classe não tiver preço próprio)
+  turnos: ["Manhã 1", "Manhã 2", "Tarde 1", "Tarde 2"],
+  renomearTurnos: { "Manhã": "Manhã 1" },   // alunos antigos do turno "Manhã" passam a aparecer em "Manhã 1"
   alunosPorTurno: 25,
-  classes: ["Pré","1.ª classe","2.ª classe","3.ª classe","4.ª classe","5.ª classe","6.ª classe",
-            "7.ª classe","8.ª classe","9.ª classe","10.ª classe","11.ª classe","12.ª classe"]
+  // Cada classe tem a sua mensalidade (MT). Para mudar um preço, mude só o número.
+  classes: [
+    { nome: "Pré",        mensalidade: 450 },
+    { nome: "1.ª classe", mensalidade: 450 },
+    { nome: "2.ª classe", mensalidade: 450 },
+    { nome: "3.ª classe", mensalidade: 450 },
+    { nome: "4.ª classe", mensalidade: 450 },
+    { nome: "5.ª classe", mensalidade: 450 },
+    { nome: "6.ª classe", mensalidade: 450 },
+    { nome: "7.ª classe", mensalidade: 450 },
+    { nome: "8.ª classe",  mensalidade: 500 },
+    { nome: "9.ª classe",  mensalidade: 500 },
+    { nome: "10.ª classe", mensalidade: 500 },
+    { nome: "11.ª classe", mensalidade: 500 },
+    { nome: "12.ª classe", mensalidade: 500 },
+    { nome: "Preparação de exames de admissão", mensalidade: 750 },   // duas disciplinas
+    { nome: "Exames do ensino fundamental",     mensalidade: 400 }
+  ]
 };
 
 /* Ligação ao Firebase — não mexer */
@@ -162,6 +179,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const mt = n => new Intl.NumberFormat("pt-PT").format(Number(n)||0) + " MT";
 const hoje = () => new Date().toISOString().slice(0,10);
 const dataPT = d => d ? d.split("-").reverse().join("/") : "";
+const CLASSES = CONFIG.classes.map(c => c.nome);
+const precoClasse = nome => CONFIG.classes.find(c => c.nome === nome)?.mensalidade ?? CONFIG.mensalidade;
 const opcoes = (arr, sel, vazio) => (vazio ? `<option value="">${vazio}</option>` : "") +
   arr.map(o => `<option ${o===sel?"selected":""}>${esc(o)}</option>`).join("");
 
@@ -228,7 +247,7 @@ function mostrarLogin(){
 function ligar(){
   const falha = e => { console.error(e); toast("Sem permissão para ler os dados. Veja as regras da base de dados."); };
   unsubs.push(onSnapshot(collection(fs, "alunos"), s => {
-    alunos = s.docs.map(d => ({ id:d.id, ...d.data() })); carregado.a = true; refresh();
+    alunos = s.docs.map(d => { const a = { id:d.id, ...d.data() }; a.turno = CONFIG.renomearTurnos?.[a.turno] || a.turno; return a; }); carregado.a = true; refresh();
   }, falha));
   unsubs.push(onSnapshot(collection(fs, "pagamentos"), s => {
     pag = {}; s.forEach(d => { const p = d.data(); (pag[p.alunoId] ||= {})[p.mes] = { valor:p.valor, data:p.data }; });
@@ -269,7 +288,7 @@ function vPainel(){
   const esperado = alunos.reduce((s,a) => s + Number(a.mensalidade||0), 0);
   const inscPend = alunos.filter(a => !a.taxaPaga).length;
   const porTurno = CONFIG.turnos.map(t => [t, alunos.filter(a => a.turno === t).length]);
-  const porClasse = CONFIG.classes.map(c => [c, alunos.filter(a => a.classe === c).length]).filter(x => x[1] > 0);
+  const porClasse = CLASSES.map(c => [c, alunos.filter(a => a.classe === c).length]).filter(x => x[1] > 0);
   $("#main").innerHTML = `
     <h2>Painel</h2><p class="sub">${aCarregar() ? "A carregar dados…" : "Resumo do centro em " + CONFIG.anoLectivo}</p>
     <div class="cartoes">
@@ -304,7 +323,7 @@ function vAlunos(){
     <h2>Alunos</h2><p class="sub">Registe, procure e edite os alunos do centro.</p>
     <div class="barra">
       <input id="q" type="text" placeholder="Procurar por nome, número ou encarregado" value="${esc(filtro.q)}">
-      <select id="fClasse">${opcoes(CONFIG.classes, filtro.classe, "Todas as classes")}</select>
+      <select id="fClasse">${opcoes(CLASSES, filtro.classe, "Todas as classes")}</select>
       <select id="fTurno">${opcoes(CONFIG.turnos, filtro.turno, "Todos os turnos")}</select>
     </div>
     <div class="barra">
@@ -350,7 +369,7 @@ function proximoNumero(){
 function abrirForm(id){
   const a = id ? alunos.find(x => x.id === id) : null;
   const v = a || { nome:"", sexo:"Masculino", nascimento:"", classe:"", turno:"", encarregado:"", contacto:"", endereco:"",
-                   mensalidade:CONFIG.mensalidade, taxaPaga:false, dataInscricao:hoje(), obs:"" };
+                   mensalidade:"", taxaPaga:false, dataInscricao:hoje(), obs:"" };
   const d = $("#dlg");
   d.innerHTML = `<form class="dlg-c" id="fAluno">
     <h2>${a ? "Editar aluno" : "Registar aluno"}</h2>
@@ -358,12 +377,12 @@ function abrirForm(id){
       <div class="full"><label for="fNome">Nome completo</label><input id="fNome" type="text" required value="${esc(v.nome)}"></div>
       <div><label for="fSexo">Sexo</label><select id="fSexo">${opcoes(["Masculino","Feminino"], v.sexo)}</select></div>
       <div><label for="fNasc">Data de nascimento</label><input id="fNasc" type="date" value="${esc(v.nascimento)}"></div>
-      <div><label for="fClasseF">Classe</label><select id="fClasseF" required>${opcoes(CONFIG.classes, v.classe, "Escolher…")}</select></div>
+      <div><label for="fClasseF">Classe</label><select id="fClasseF" required>${opcoes(CLASSES, v.classe, "Escolher…")}</select></div>
       <div><label for="fTurnoF">Turno</label><select id="fTurnoF" required>${opcoes(CONFIG.turnos, v.turno, "Escolher…")}</select></div>
       <div><label for="fEnc">Encarregado de educação</label><input id="fEnc" type="text" value="${esc(v.encarregado)}"></div>
       <div><label for="fCont">Contacto</label><input id="fCont" type="tel" value="${esc(v.contacto)}"></div>
       <div class="full"><label for="fEnd">Bairro / endereço</label><input id="fEnd" type="text" value="${esc(v.endereco)}"></div>
-      <div><label for="fMens">Mensalidade (MT)</label><input id="fMens" type="number" min="0" value="${esc(v.mensalidade)}"></div>
+      <div><label for="fMens">Mensalidade (MT)</label><input id="fMens" type="number" min="0" value="${esc(v.mensalidade)}"><small id="dicaMens" style="color:var(--muted)"></small></div>
       <div><label for="fData">Data de inscrição</label><input id="fData" type="date" value="${esc(v.dataInscricao)}"></div>
       <div class="full chk"><input id="fTaxa" type="checkbox" ${v.taxaPaga?"checked":""}><label for="fTaxa" style="margin:0">Taxa de inscrição paga (${mt(CONFIG.taxaInscricao)})</label></div>
       <div class="full"><label for="fObs">Observações</label><textarea id="fObs">${esc(v.obs)}</textarea></div>
@@ -371,6 +390,14 @@ function abrirForm(id){
     <div class="dlg-f"><button type="button" class="btn sec" data-act="fechar">Cancelar</button><button class="btn">Guardar aluno</button></div>
   </form>`;
   d.showModal();
+  const sugerir = mudou => {
+    const c = $("#fClasseF").value;
+    if(!c){ $("#dicaMens").textContent = ""; return; }
+    if(mudou || $("#fMens").value === "") $("#fMens").value = precoClasse(c);
+    $("#dicaMens").textContent = "Preço da classe: " + mt(precoClasse(c)) + " (pode alterar)";
+  };
+  $("#fClasseF").onchange = () => sugerir(true);
+  sugerir(false);
   $("#fAluno").onsubmit = e => {
     e.preventDefault();
     const nome = $("#fNome").value.trim(), turno = $("#fTurnoF").value, classe = $("#fClasseF").value;

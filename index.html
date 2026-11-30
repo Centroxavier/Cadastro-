@@ -134,9 +134,10 @@ const CONFIG = {
   anoLectivo: 2027,
   taxaInscricao: 200,                // MT
   mensalidade: 450,                  // MT (usado só se uma classe não tiver preço próprio)
-  turnos: ["Manhã 1", "Manhã 2", "Tarde 1", "Tarde 2"],
+  turnos: ["Manhã 1", "Manhã 2", "Tarde 1", "Tarde 2", "Noite"],
   renomearTurnos: { "Manhã": "Manhã 1" },   // alunos antigos do turno "Manhã" passam a aparecer em "Manhã 1"
   alunosPorTurno: 25,
+  limiteTotal: 100,                  // máximo de alunos no centro (avisa ao passar)
   // Cada classe tem a sua mensalidade (MT). Para mudar um preço, mude só o número.
   classes: [
     { nome: "Pré",        mensalidade: 450 },
@@ -292,7 +293,7 @@ function vPainel(){
   $("#main").innerHTML = `
     <h2>Painel</h2><p class="sub">${aCarregar() ? "A carregar dados…" : "Resumo do centro em " + CONFIG.anoLectivo}</p>
     <div class="cartoes">
-      <div class="cartao"><b>${alunos.length}</b><small>alunos registados</small></div>
+      <div class="cartao"><b style="${alunos.length>CONFIG.limiteTotal?"color:var(--red)":""}">${alunos.length} / ${CONFIG.limiteTotal}</b><small>alunos registados (limite do centro)</small></div>
       <div class="cartao"><b>${inscPend}</b><small>inscrições por pagar</small></div>
       <div class="cartao"><b>${pagos.length}/${alunos.length}</b><small>mensalidades pagas em ${MESES[mesSel]}</small></div>
       <div class="cartao"><b>${mt(recebido)}</b><small>recebido em ${MESES[mesSel]} (faltam ${mt(Math.max(esperado-recebido,0))})</small></div>
@@ -404,6 +405,7 @@ function abrirForm(id){
     if(!nome || !turno || !classe){ toast("Preencha nome, classe e turno."); return; }
     const ocupados = alunos.filter(x => x.turno === turno && x.id !== id).length;
     if(ocupados >= CONFIG.alunosPorTurno && !confirm(`O turno “${turno}” já tem ${ocupados} alunos (limite ${CONFIG.alunosPorTurno}). Registar mesmo assim?`)) return;
+    if(!a && alunos.length >= CONFIG.limiteTotal && !confirm(`O centro já tem ${alunos.length} alunos (limite ${CONFIG.limiteTotal}). Registar mesmo assim?`)) return;
     const dados = { nome, sexo:$("#fSexo").value, nascimento:$("#fNasc").value, classe, turno,
       encarregado:$("#fEnc").value.trim(), contacto:$("#fCont").value.trim(), endereco:$("#fEnd").value.trim(),
       mensalidade:Number($("#fMens").value)||0, taxaPaga:$("#fTaxa").checked, dataInscricao:$("#fData").value, obs:$("#fObs").value.trim() };

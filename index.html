@@ -122,52 +122,7 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
          setDoc, deleteDoc, writeBatch }
   from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
-/* =====================================================
-   CONFIGURAÇÃO — MUDE AQUI AS SUAS INFORMAÇÕES
-   ===================================================== */
-const CONFIG = {
-  centro: "Centro de Explicação Professor Xavier",
-  slogan: "Seguirei o Som das Letras",
-  local: "Nampula, Moçambique",
-  contacto: "",                      // ex.: "+258 84 000 0000"
-  prefixoNumero: "CPX",              // número do aluno: CPX-2027-001
-  anoLectivo: 2027,
-  taxaInscricao: 200,                // MT
-  mensalidade: 450,                  // MT (usado só se uma classe não tiver preço próprio)
-  turnos: ["Manhã 1", "Manhã 2", "Tarde 1", "Tarde 2", "Noite"],
-  renomearTurnos: { "Manhã": "Manhã 1" },   // alunos antigos do turno "Manhã" passam a aparecer em "Manhã 1"
-  alunosPorTurno: 25,
-  limiteTotal: 100,                  // máximo de alunos no centro (avisa ao passar)
-  // Cada classe tem a sua mensalidade (MT). Para mudar um preço, mude só o número.
-  classes: [
-    { nome: "Pré",        mensalidade: 450 },
-    { nome: "1.ª classe", mensalidade: 450 },
-    { nome: "2.ª classe", mensalidade: 450 },
-    { nome: "3.ª classe", mensalidade: 450 },
-    { nome: "4.ª classe", mensalidade: 450 },
-    { nome: "5.ª classe", mensalidade: 450 },
-    { nome: "6.ª classe", mensalidade: 450 },
-    { nome: "7.ª classe", mensalidade: 450 },
-    { nome: "8.ª classe",  mensalidade: 500 },
-    { nome: "9.ª classe",  mensalidade: 500 },
-    { nome: "10.ª classe", mensalidade: 500 },
-    { nome: "11.ª classe", mensalidade: 500 },
-    { nome: "12.ª classe", mensalidade: 500 },
-    { nome: "Preparação de exames de admissão", mensalidade: 750 },   // duas disciplinas
-    { nome: "Exames do ensino fundamental",     mensalidade: 400 }
-  ]
-};
-
-/* Ligação ao Firebase — não mexer */
-const FIREBASE = {
-  apiKey: "AIzaSyBzzljWC8RYF3aNUTtr7VEMTXq6_AIV3vQ",
-  authDomain: "centro-xavier.firebaseapp.com",
-  projectId: "centro-xavier",
-  storageBucket: "centro-xavier.firebasestorage.app",
-  messagingSenderId: "162236136560",
-  appId: "1:162236136560:web:b10c90cbea73373a4d08b5"
-};
-/* ===================================================== */
+import { CONFIG, FIREBASE } from "./config.js";
 
 const app = initializeApp(FIREBASE);
 const auth = getAuth(app);
@@ -188,6 +143,7 @@ const opcoes = (arr, sel, vazio) => (vazio ? `<option value="">${vazio}</option>
 /* Dados em memória (espelho da base de dados) */
 let alunos = [];
 let pag = {};                       // pag[alunoId][AAAA-MM] = {valor, data}
+let pres = [];                      // pré-inscrições pendentes
 let carregado = { a:false, p:false };
 let unsubs = [];
 let utilizador = null;
@@ -250,15 +206,22 @@ function ligar(){
   unsubs.push(onSnapshot(collection(fs, "alunos"), s => {
     alunos = s.docs.map(d => { const a = { id:d.id, ...d.data() }; a.turno = CONFIG.renomearTurnos?.[a.turno] || a.turno; return a; }); carregado.a = true; refresh();
   }, falha));
+  unsubs.push(onSnapshot(collection(fs, "preinscricoes"), s => {
+    pres = s.docs.map(d => ({ id:d.id, ...d.data() }))
+             .sort((a,b) => (a.criadoEm?.toMillis?.() || 0) - (b.criadoEm?.toMillis?.() || 0));
+    refresh();
+  }, falha));
   unsubs.push(onSnapshot(collection(fs, "pagamentos"), s => {
     pag = {}; s.forEach(d => { const p = d.data(); (pag[p.alunoId] ||= {})[p.mes] = { valor:p.valor, data:p.data }; });
     carregado.p = true; refresh();
   }, falha));
 }
-function desligar(){ unsubs.forEach(u => u()); unsubs = []; alunos = []; pag = {}; carregado = { a:false, p:false }; }
+function desligar(){ unsubs.forEach(u => u()); unsubs = []; alunos = []; pag = {}; pres = []; carregado = { a:false, p:false }; }
 function refresh(){
   if(!$("#main")) return;
+  atualizarBadge();
   if(view === "painel") vPainel(); else if(view === "alunos") tabelaAlunos(); else if(view === "pagamentos") listaPag();
+  else if(view === "preinscricoes") listaPre();
 }
 
 onAuthStateChanged(auth, u => {
@@ -269,15 +232,16 @@ onAuthStateChanged(auth, u => {
 
 /* ---------- Estrutura ---------- */
 function render(){
-  const abas = [["painel","Painel"],["alunos","Alunos"],["pagamentos","Mensalidades"],["definicoes","Definições"]];
+  const abas = [["painel","Painel"],["alunos","Alunos"],["preinscricoes","Pré-inscrições"],["pagamentos","Mensalidades"],["definicoes","Definições"]];
   $("#app").innerHTML = `
     <header class="top">
       <div><strong>${esc(CONFIG.centro)}</strong><span>${esc(CONFIG.slogan)} · Ano lectivo ${CONFIG.anoLectivo}</span></div>
       <button class="btn peq" data-act="sair">Sair</button>
     </header>
-    <nav class="tabs">${abas.map(([k,n]) => `<button class="${view===k?"on":""}" data-go="${k}">${n}</button>`).join("")}</nav>
+    <nav class="tabs">${abas.map(([k,n]) => `<button class="${view===k?"on":""}" data-go="${k}">${n}${k==="preinscricoes" ? '<span id="badgePre"></span>' : ""}</button>`).join("")}</nav>
     <main id="main"></main>`;
-  ({ painel:vPainel, alunos:vAlunos, pagamentos:vPag, definicoes:vDef })[view]();
+  ({ painel:vPainel, alunos:vAlunos, preinscricoes:vPre, pagamentos:vPag, definicoes:vDef })[view]();
+  atualizarBadge();
 }
 const aCarregar = () => !(carregado.a && carregado.p);
 
@@ -367,13 +331,17 @@ function proximoNumero(){
   return `${CONFIG.prefixoNumero}-${CONFIG.anoLectivo}-${String(max+1).padStart(3,"0")}`;
 }
 
-function abrirForm(id){
+function abrirForm(id, pre){
   const a = id ? alunos.find(x => x.id === id) : null;
-  const v = a || { nome:"", sexo:"Masculino", nascimento:"", classe:"", turno:"", encarregado:"", contacto:"", endereco:"",
-                   mensalidade:"", taxaPaga:false, dataInscricao:hoje(), obs:"" };
+  const base = { nome:"", sexo:"Masculino", nascimento:"", classe:"", turno:"", encarregado:"", contacto:"", endereco:"",
+                 mensalidade:"", taxaPaga:false, dataInscricao:hoje(), obs:"" };
+  const v = a || (pre ? { ...base, nome:pre.nome || "", sexo:pre.sexo || "Masculino", nascimento:pre.nascimento || "",
+      classe:pre.classe || "", turno:CONFIG.turnos.includes(pre.turno) ? pre.turno : "", encarregado:pre.encarregado || "",
+      contacto:pre.contacto || "", endereco:pre.bairro || "",
+      obs:pre.disciplinas?.length ? "Disciplinas: " + pre.disciplinas.join(" e ") : "" } : base);
   const d = $("#dlg");
   d.innerHTML = `<form class="dlg-c" id="fAluno">
-    <h2>${a ? "Editar aluno" : "Registar aluno"}</h2>
+    <h2>${a ? "Editar aluno" : pre ? "Aceitar pré-inscrição" : "Registar aluno"}</h2>
     <div class="grelha">
       <div class="full"><label for="fNome">Nome completo</label><input id="fNome" type="text" required value="${esc(v.nome)}"></div>
       <div><label for="fSexo">Sexo</label><select id="fSexo">${opcoes(["Masculino","Feminino"], v.sexo)}</select></div>
@@ -411,8 +379,13 @@ function abrirForm(id){
       mensalidade:Number($("#fMens").value)||0, taxaPaga:$("#fTaxa").checked, dataInscricao:$("#fData").value, obs:$("#fObs").value.trim() };
     const ref = a ? doc(fs, "alunos", a.id) : doc(collection(fs, "alunos"));
     if(!a) dados.numero = proximoNumero();
-    setDoc(ref, dados, { merge:true }).catch(erroGravar);
-    d.close(); toast("Aluno guardado.");
+    if(pre){
+      const b = writeBatch(fs);
+      b.set(ref, dados, { merge:true });
+      b.delete(doc(fs, "preinscricoes", pre.id));
+      b.commit().catch(erroGravar);
+    } else setDoc(ref, dados, { merge:true }).catch(erroGravar);
+    d.close(); toast(pre ? "Aluno registado." : "Aluno guardado.");
   };
 }
 async function eliminar(id){
@@ -424,6 +397,48 @@ async function eliminar(id){
     Object.keys(pag[id] || {}).forEach(k => b.delete(doc(fs, "pagamentos", id + "_" + k)));
     await b.commit(); toast("Aluno eliminado.");
   }catch(e){ erroGravar(e); }
+}
+
+/* ---------- Pré-inscrições ---------- */
+const linkInscricao = () => new URL("inscricao.html", location.href).href;
+function atualizarBadge(){ const b = $("#badgePre"); if(b) b.textContent = pres.length ? " (" + pres.length + ")" : ""; }
+function vPre(){
+  $("#main").innerHTML = `
+    <h2>Pré-inscrições</h2>
+    <p class="sub">Pedidos enviados pelo formulário público. Aceite para registar o aluno ou recuse para apagar o pedido.</p>
+    <div class="caixa" style="margin-bottom:16px">
+      <b>Link do formulário, para partilhar com os encarregados</b>
+      <input id="linkIns" type="text" readonly value="${esc(linkInscricao())}" style="margin-top:8px">
+      <button class="btn sec peq" style="margin-top:8px" data-act="copiarLink">Copiar link</button>
+    </div>
+    <div id="listaPre"></div>`;
+  listaPre();
+}
+function listaPre(){
+  const el = $("#listaPre"); if(!el) return;
+  el.innerHTML = pres.length ? pres.map(p => {
+    const dt = p.criadoEm?.toDate?.();
+    return `<div class="caixa" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <b style="font-size:1.05rem">${esc(p.nome)}</b><small>${dt ? dt.toLocaleDateString("pt-PT") : ""}</small></div>
+      <p style="margin:8px 0 12px;line-height:1.7">${esc(p.sexo)}${p.nascimento ? " · " + idade(p.nascimento) + " (" + dataPT(p.nascimento) + ")" : ""}<br>
+        <b>Nível:</b> ${esc(p.classe)}${p.disciplinas?.length ? " — " + esc(p.disciplinas.join(" e ")) : ""}<br>
+        <b>Turno:</b> ${esc(p.turno)}<br>
+        <b>Encarregado:</b> ${esc(p.encarregado)} · ${esc(p.contacto)}<br>
+        <b>Bairro:</b> ${esc(p.bairro)}</p>
+      <button class="btn peq" data-act="aceitar" data-id="${p.id}">Aceitar e registar</button>
+      <button class="btn sec peq" data-act="recusar" data-id="${p.id}">Recusar</button></div>`;
+  }).join("") : `<div class="caixa vazio">Não há pré-inscrições pendentes.</div>`;
+}
+function recusarPre(id){
+  const p = pres.find(x => x.id === id);
+  if(!p || !confirm(`Recusar e apagar a pré-inscrição de ${p.nome}?`)) return;
+  deleteDoc(doc(fs, "preinscricoes", id)).then(() => toast("Pré-inscrição apagada.")).catch(erroGravar);
+}
+function copiarLink(){
+  const l = linkInscricao();
+  (navigator.clipboard?.writeText(l) || Promise.reject()).then(() => toast("Link copiado."))
+    .catch(() => { const i = $("#linkIns"); i.select(); toast("Seleccionei o link, copie-o manualmente."); });
 }
 
 /* ---------- Mensalidades ---------- */
@@ -559,7 +574,8 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if(!b) return;
   const id = b.dataset.id;
   ({ sair:() => signOut(auth), novo:() => abrirForm(), editar:() => abrirForm(id), eliminar:() => eliminar(id), ficha:() => ficha(id),
-     fechar:() => $("#dlg").close(), pagar:() => pagar(id), csv, imprimirLista, backup
+     fechar:() => $("#dlg").close(), pagar:() => pagar(id), csv, imprimirLista, backup,
+     aceitar:() => abrirForm(null, pres.find(x => x.id === id)), recusar:() => recusarPre(id), copiarLink
   })[b.dataset.act]?.();
 });
 </script>

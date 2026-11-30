@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-MZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pré-inscrição</title>
+<style>
+:root{
+  --bg:#F2F5F3; --surface:#FFFFFF; --ink:#14201B; --muted:#5A6A62;
+  --green:#0E5A3A; --on-green:#FFFFFF; --yellow:#F5B800; --red:#C0302B;
+  --line:#D8E0DB; --soft:#E7EFEA;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0E1512; --surface:#16201B; --ink:#E7EEE9; --muted:#9AAAA1;
+        --green:#1F8A5B; --line:#26342D; --soft:#1D2A24; --red:#E0605B;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+h1,h2{font-family:Georgia,"Times New Roman",serif;line-height:1.2;margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.bandeira{display:flex;height:10px}
+.bandeira i{flex:1}.bandeira i:nth-child(1){background:#0E7A4B}.bandeira i:nth-child(2){background:#F5B800}.bandeira i:nth-child(3){background:#111}
+.corpo{padding:24px 22px 26px}
+h1{font-size:1.45rem}
+.slogan{font-family:Georgia,serif;font-style:italic;color:var(--muted);margin:4px 0 20px}
+h2{font-size:1.15rem;margin-bottom:6px}
+.aviso{background:var(--soft);border-radius:8px;padding:10px 12px;font-size:.92rem;margin:10px 0 18px}
+label{display:block;font-weight:600;font-size:.93rem;margin:14px 0 5px}
+input[type=text],input[type=tel],input[type=date],select{
+  width:100%;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:11px 12px}
+.disc{background:var(--soft);border-radius:8px;padding:4px 14px 14px;margin-top:12px}
+.disc[hidden]{display:none}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:.92rem}
+.chk input{width:22px;height:22px;flex:none;margin-top:2px}
+.btn{width:100%;margin-top:20px;background:var(--green);color:var(--on-green);border:0;border-radius:6px;padding:13px 16px;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.erro{color:var(--red);min-height:1.4em;margin:12px 0 0;font-size:.95rem}
+.ok{text-align:center;padding:10px 0}
+.ok .visto{font-size:2.6rem;color:var(--green)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.rodape{text-align:center;color:var(--muted);font-size:.85rem;margin-top:14px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="card">
+    <div class="bandeira"><i></i><i></i><i></i></div>
+    <div class="corpo" id="corpo"></div>
+  </div>
+  <p class="rodape" id="rodape"></p>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { CONFIG, FIREBASE } from "./config.js";
+
+const fs = getFirestore(initializeApp(FIREBASE));
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CLASSES = CONFIG.classes.map(c => c.nome);
+const SEM_PREF = "Sem preferência";
+const opcoes = (arr, vazio) => `<option value="">${vazio}</option>` + arr.map(o => `<option>${esc(o)}</option>`).join("");
+
+$("#rodape").textContent = CONFIG.centro + (CONFIG.local ? " · " + CONFIG.local : "") + (CONFIG.contacto ? " · " + CONFIG.contacto : "");
+
+function mostrarForm(){
+  $("#corpo").innerHTML = `
+    <h1>${esc(CONFIG.centro)}</h1>
+    <p class="slogan">${esc(CONFIG.slogan)}</p>
+    <h2>Pré-inscrição ${CONFIG.anoLectivo}</h2>
+    <p class="aviso">Preencha os dados do aluno e do encarregado de educação. O envio <b>não garante a vaga</b>: o centro entra em contacto para confirmar.</p>
+    <form id="f">
+      <label for="nome">Nome completo do aluno</label>
+      <input id="nome" type="text" required minlength="3" maxlength="100" autocomplete="off">
+
+      <label for="sexo">Sexo</label>
+      <select id="sexo" required>${opcoes(["Masculino","Feminino"], "Escolher…")}</select>
+
+      <label for="nasc">Data de nascimento</label>
+      <input id="nasc" type="date" required>
+
+      <label for="nivel">Nível em que pretende inscrever-se</label>
+      <select id="nivel" required>${opcoes(CLASSES, "Escolher…")}</select>
+
+      <div class="disc" id="discBox" hidden>
+        <label for="d1">Disciplina 1</label>
+        <select id="d1">${opcoes(CONFIG.disciplinasAdmissao, "Escolher…")}</select>
+        <label for="d2">Disciplina 2</label>
+        <select id="d2">${opcoes(CONFIG.disciplinasAdmissao, "Escolher…")}</select>
+      </div>
+
+      <label for="turno">Turno preferido</label>
+      <select id="turno" required>${opcoes([...CONFIG.turnos, SEM_PREF], "Escolher…")}</select>
+
+      <label for="enc">Nome do encarregado de educação</label>
+      <input id="enc" type="text" required minlength="3" maxlength="100" autocomplete="off">
+
+      <label for="cont">Contacto (telefone ou WhatsApp)</label>
+      <input id="cont" type="tel" required pattern="[0-9+ ]{8,20}" maxlength="20" inputmode="tel" placeholder="84 000 0000">
+
+      <label for="bairro">Bairro</label>
+      <input id="bairro" type="text" required maxlength="100" autocomplete="off">
+
+      <div class="hp" aria-hidden="true"><label for="website">Não preencha este campo</label>
+        <input id="website" type="text" tabindex="-1" autocomplete="off"></div>
+
+      <label class="chk" for="cons">
+        <input id="cons" type="checkbox" required>
+        <span>Sou o encarregado de educação (ou o próprio aluno, se for maior de idade) e autorizo o centro a guardar estes dados apenas para tratar da inscrição.</span>
+      </label>
+
+      <p class="erro" id="erro" role="alert"></p>
+      <button class="btn" id="enviar">Enviar pré-inscrição</button>
+    </form>`;
+
+  const mostrarDisc = () => {
+    const adm = $("#nivel").value === CONFIG.classeAdmissao;
+    $("#discBox").hidden = !adm;
+    $("#d1").required = adm; $("#d2").required = adm;
+  };
+  $("#nivel").onchange = mostrarDisc;
+
+  $("#f").onsubmit = async e => {
+    e.preventDefault();
+    const erro = m => { $("#erro").textContent = m; };
+    erro("");
+    const adm = $("#nivel").value === CONFIG.classeAdmissao;
+    const disciplinas = adm ? [$("#d1").value, $("#d2").value] : [];
+    if(adm && disciplinas[0] === disciplinas[1]) return erro("Escolha duas disciplinas diferentes.");
+
+    // campo escondido: só robôs o preenchem; finge sucesso e não envia
+    if($("#website").value){ return sucesso($("#enc").value.trim()); }
+
+    try{
+      const ult = Number(localStorage.getItem("ult_preinscricao") || 0);
+      if(Date.now() - ult < 20000) return erro("Aguarde alguns segundos antes de enviar outra vez.");
+    }catch(err){}
+
+    const dados = {
+      nome: $("#nome").value.trim(), sexo: $("#sexo").value, nascimento: $("#nasc").value,
+      classe: $("#nivel").value, turno: $("#turno").value,
+      encarregado: $("#enc").value.trim(), contacto: $("#cont").value.trim(), bairro: $("#bairro").value.trim(),
+      disciplinas, consentimento: true, criadoEm: serverTimestamp()
+    };
+    const b = $("#enviar"); b.disabled = true; b.textContent = "A enviar…";
+    try{
+      const envio = setDoc(doc(collection(fs, "preinscricoes")), dados);
+      await Promise.race([envio, new Promise((_, rej) => setTimeout(() => rej(new Error("tempo")), 25000))]);
+      try{ localStorage.setItem("ult_preinscricao", String(Date.now())); }catch(err){}
+      sucesso(dados.encarregado);
+    }catch(err){
+      console.error(err);
+      erro(err.message === "tempo"
+        ? "A ligação está lenta e não recebemos a confirmação. Verifique a internet e tente de novo."
+        : "Não foi possível enviar. Verifique a internet e tente de novo.");
+      b.disabled = false; b.textContent = "Enviar pré-inscrição";
+    }
+  };
+}
+
+function sucesso(enc){
+  $("#corpo").innerHTML = `
+    <div class="ok">
+      <div class="visto">✓</div>
+      <h2>Pré-inscrição enviada</h2>
+      <p>Obrigado${enc ? ", " + esc(enc) : ""}. O centro vai contactá-lo pelo número que indicou para confirmar a vaga.</p>
+      <button class="btn sec" id="outra">Inscrever outro aluno</button>
+    </div>`;
+  $("#outra").onclick = mostrarForm;
+}
+
+mostrarForm();
+</script>
+</body>
+</html>

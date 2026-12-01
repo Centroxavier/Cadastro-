@@ -21,6 +21,16 @@ export const CONFIG = {
   classeAdmissao: "Preparação de exames de admissão",
   disciplinasAdmissao: ["Português", "Matemática", "Inglês", "Francês", "Ciências Naturais",
                         "Biologia", "Física", "Química", "História", "Geografia"],
+
+  // Portal dos encarregados (notas, comportamento, avisos e recibos)
+  notaMaxima: 20,
+  notaPositiva: 10,                  // abaixo disto a nota aparece a vermelho
+  periodos: ["1.º Trimestre", "2.º Trimestre", "3.º Trimestre"],
+  tiposNota: ["Teste", "Trabalho", "Exame", "Participação"],
+  disciplinas: ["Português", "Matemática", "Inglês", "Francês", "Ciências Naturais", "Biologia", "Física",
+                "Química", "História", "Geografia", "Educação Visual", "Educação Física", "TIC"],
+  tiposComportamento: ["Elogio", "Atenção", "Ocorrência"],
+  tiposAviso: ["Reunião", "Aviso", "Evento"],
   // Cada classe tem a sua mensalidade (MT). Para mudar um preço, mude só o número.
   classes: [
     { nome: "Pré",        mensalidade: 450 },

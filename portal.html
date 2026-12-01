@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="pt-MZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal dos Encarregados</title>
+<style>
+:root{
+  --bg:#F2F5F3; --surface:#FFFFFF; --ink:#14201B; --muted:#5A6A62;
+  --green:#0E5A3A; --on-green:#FFFFFF; --yellow:#F5B800; --red:#C0302B;
+  --line:#D8E0DB; --soft:#E7EFEA;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0E1512; --surface:#16201B; --ink:#E7EEE9; --muted:#9AAAA1;
+        --green:#1F8A5B; --line:#26342D; --soft:#1D2A24; --red:#E0605B;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;line-height:1.2;margin:0}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+
+.wrap{min-height:100vh;display:grid;place-items:center;padding:18px}
+.card{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.bandeira{display:flex;height:10px}
+.bandeira i{flex:1}.bandeira i:nth-child(1){background:#0E7A4B}.bandeira i:nth-child(2){background:#F5B800}.bandeira i:nth-child(3){background:#111}
+.corpo{padding:26px 24px}
+.corpo h1{font-size:1.5rem}
+.slogan{font-family:Georgia,serif;font-style:italic;color:var(--muted);margin:5px 0 18px}
+label{display:block;font-weight:600;font-size:.93rem;margin:13px 0 5px}
+input[type=text],input[type=email],input[type=password],input[type=tel],select{
+  width:100%;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:11px 12px}
+.btn{background:var(--green);color:var(--on-green);border:0;border-radius:6px;padding:11px 16px;font-weight:700;cursor:pointer}
+.btn.full{width:100%;margin-top:16px}
+.btn.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.peq{padding:6px 11px;font-size:.88rem}
+.btn:disabled{opacity:.6;cursor:wait}
+.erro{color:var(--red);min-height:1.4em;margin:10px 0 0;font-size:.95rem}
+.sep{display:flex;gap:6px;margin-bottom:6px}
+.sep button{flex:1;background:var(--soft);border:0;border-radius:6px;padding:9px;font-weight:600;cursor:pointer;color:var(--muted)}
+.sep button.on{background:var(--green);color:var(--on-green)}
+.link{background:none;border:0;color:var(--muted);text-decoration:underline;cursor:pointer;padding:6px 0;margin-top:8px}
+.aviso-i{background:var(--soft);border-radius:8px;padding:10px 12px;font-size:.92rem;margin:8px 0 4px}
+
+.top{background:var(--green);color:var(--on-green);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px}
+.top strong{display:block;font-family:Georgia,serif;font-size:1.1rem}
+.top span{font-size:.82rem;opacity:.85}
+.top .btn{background:rgba(255,255,255,.16)}
+.tabs{display:flex;gap:4px;overflow-x:auto;background:var(--surface);border-bottom:1px solid var(--line);padding:0 12px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 14px;cursor:pointer;white-space:nowrap;color:var(--muted);font-weight:600}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--yellow)}
+main{max-width:860px;margin:0 auto;padding:18px 16px 60px}
+.sub{color:var(--muted);margin:4px 0 16px}
+.caixa{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
+.caixa h3{font-size:1.05rem;margin-bottom:8px}
+.cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
+.cartao{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px}
+.cartao b{display:block;font-family:Georgia,serif;font-size:1.5rem;line-height:1.15}
+.cartao small{color:var(--muted)}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{width:100%;border-collapse:collapse;min-width:420px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--soft);font-size:.9rem}
+tr:last-child td{border-bottom:0}
+.vazio{padding:28px 16px;text-align:center;color:var(--muted)}
+.etq{display:inline-block;padding:2px 9px;border-radius:20px;font-size:.82rem;font-weight:600}
+.etq.ok{background:#CDEBDC;color:#0A4129}.etq.nao{background:#FBE0B8;color:#6B4300}
+@media (prefers-color-scheme:dark){.etq.ok{background:#1F4D38;color:#CDEBDC}.etq.nao{background:#4D3B14;color:#FBE0B8}}
+.neg{color:var(--red);font-weight:700}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:6px;z-index:50;max-width:92vw;text-align:center}
+
+#printArea{display:none}
+@media print{
+  body>*:not(#printArea){display:none!important}
+  body{background:#fff;color:#000}
+  #printArea{display:block;font-family:Georgia,serif;color:#000}
+  #printArea h1{font-size:18pt;margin:0}
+  #printArea h2{font-size:14pt;margin:18px 0 10px}
+  #printArea .sl{font-style:italic;margin:2px 0 6px}
+  #printArea table{min-width:0;font-size:11pt}
+  #printArea th,#printArea td{border:1px solid #444;padding:6px 8px;background:#fff;color:#000}
+  #printArea td:first-child{width:38%;font-weight:bold}
+  @page{margin:16mm}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="printArea"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
+         sendPasswordResetEmail }
+  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getFirestore, collection, doc, onSnapshot, setDoc, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { CONFIG, FIREBASE } from "./config.js";
+
+const app = initializeApp(FIREBASE);
+const auth = getAuth(app);
+const fs = getFirestore(app);
+
+const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mt = n => new Intl.NumberFormat("pt-PT").format(Number(n) || 0) + " MT";
+const hoje = () => new Date().toISOString().slice(0,10);
+const dataPT = d => d ? d.split("-").reverse().join("/") : "";
+const media = arr => arr.length ? arr.reduce((s,x) => s + Number(x), 0) / arr.length : null;
+const fmtNota = n => n === null ? "—" : (Math.round(n * 10) / 10).toString().replace(".", ",");
+const notaHtml = n => n === null ? "—" : `<span class="${n < CONFIG.notaPositiva ? "neg" : ""}">${fmtNota(n)}</span>`;
+
+function toast(msg){
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
+}
+const erro = e => { console.error(e); toast("Não foi possível ler os dados. Tente recarregar a página."); };
+
+/* ---------- Estado ---------- */
+let user = null, pai = null, pedido = null, carregado = { pai:false, ped:false };
+let subsBase = [], subsPortal = [], subsAluno = [];
+let modo = "", alunoSel = "", aba = "resumo";
+let info = null, notas = [], comp = [], recibos = [], avisos = [];
+
+function pararTudo(){
+  [...subsBase, ...subsPortal, ...subsAluno].forEach(f => f());
+  subsBase = []; subsPortal = []; subsAluno = [];
+  pai = null; pedido = null; carregado = { pai:false, ped:false }; modo = ""; alunoSel = "";
+  info = null; notas = []; comp = []; recibos = []; avisos = [];
+}
+
+/* ---------- Entrada ---------- */
+function cartao(html){
+  $("#app").innerHTML = `<div class="wrap"><div class="card"><div class="bandeira"><i></i><i></i><i></i></div>
+    <div class="corpo">
+      <h1>${esc(CONFIG.centro)}</h1><p class="slogan">${esc(CONFIG.slogan)}</p>${html}
+    </div></div></div>`;
+}
+function mostrarLogin(criar){
+  cartao(`
+    <div class="sep"><button type="button" data-m="entrar" class="${criar ? "" : "on"}">Entrar</button>
+      <button type="button" data-m="criar" class="${criar ? "on" : ""}">Criar conta</button></div>
+    <p class="aviso-i">Portal dos encarregados: notas, comportamento, reuniões e recibos do seu educando.</p>
+    <form id="fLogin">
+      <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+      <label for="pw">Senha${criar ? " (mínimo 6 caracteres)" : ""}</label>
+      <input id="pw" type="password" autocomplete="${criar ? "new-password" : "current-password"}" required minlength="6">
+      ${criar ? `<label for="pw2">Repetir a senha</label><input id="pw2" type="password" autocomplete="new-password" required minlength="6">` : ""}
+      <p class="erro" id="erroLogin" role="alert"></p>
+      <button class="btn full" id="bLogin">${criar ? "Criar conta" : "Entrar"}</button>
+    </form>
+    ${criar ? "" : `<button class="link" id="esqueci" type="button">Esqueci a senha</button>`}`);
+  document.querySelectorAll(".sep button").forEach(b => b.onclick = () => mostrarLogin(b.dataset.m === "criar"));
+  $("#fLogin").onsubmit = async e => {
+    e.preventDefault();
+    const msg = m => { $("#erroLogin").textContent = m; };
+    msg("");
+    if(criar && $("#pw").value !== $("#pw2").value) return msg("As senhas não coincidem.");
+    const b = $("#bLogin"); b.disabled = true;
+    try{
+      if(criar) await createUserWithEmailAndPassword(auth, $("#em").value.trim(), $("#pw").value);
+      else await signInWithEmailAndPassword(auth, $("#em").value.trim(), $("#pw").value);
+    }catch(err){
+      const c = err.code || "";
+      msg(c === "auth/network-request-failed" ? "Sem internet. Ligue-se e tente de novo."
+        : c === "auth/email-already-in-use" ? "Já existe uma conta com este email. Use “Entrar”."
+        : c === "auth/weak-password" ? "A senha é fraca. Use pelo menos 6 caracteres."
+        : c === "auth/invalid-email" ? "Email inválido."
+        : c === "auth/too-many-requests" ? "Muitas tentativas. Espere uns minutos."
+        : criar ? "Não foi possível criar a conta." : "Email ou senha incorrectos.");
+      b.disabled = false;
+    }
+  };
+  const esq = $("#esqueci");
+  if(esq) esq.onclick = async () => {
+    const em = $("#em").value.trim() || prompt("Escreva o seu email:");
+    if(!em) return;
+    try{ await sendPasswordResetEmail(auth, em); }catch(e){}
+    toast("Se o email existir, enviámos um link para redefinir a senha.");
+  };
+}
+
+onAuthStateChanged(auth, u => {
+  user = u; pararTudo();
+  if(!u) return mostrarLogin(false);
+  cartao(`<p class="sub">A carregar…</p>`);
+  subsBase.push(onSnapshot(doc(fs, "pais", u.uid), s => { pai = s.exists() ? s.data() : null; carregado.pai = true; atualizar(); }, erro));
+  subsBase.push(onSnapshot(doc(fs, "pedidosAcesso", u.uid), s => { pedido = s.exists() ? s.data() : null; carregado.ped = true; atualizar(); }, erro));
+});
+
+function atualizar(){
+  if(!carregado.pai || !carregado.ped) return;
+  if(pai){
+    if(modo !== "portal" || !(pai.alunos || []).includes(alunoSel)) entrarPortal();
+    else { desenhar(); }
+    return;
+  }
+  subsPortal.forEach(f => f()); subsPortal = []; subsAluno.forEach(f => f()); subsAluno = [];
+  if(pedido){ modo = "espera"; mostrarEspera(); } else { modo = "pedido"; mostrarPedido(); }
+}
+
+function sair(){ signOut(auth); }
+
+function mostrarPedido(){
+  cartao(`
+    <p class="aviso-i">A sua conta está criada. Falta pedir acesso: o centro confirma que é o encarregado do aluno e aprova.</p>
+    <form id="fPed">
+      <label for="pn">O seu nome completo</label><input id="pn" type="text" required minlength="3" maxlength="100">
+      <label for="pc">Contacto (telefone ou WhatsApp)</label>
+      <input id="pc" type="tel" required pattern="[0-9+ ]{8,20}" maxlength="20" inputmode="tel">
+      <label for="pnum">Número do aluno (está na ficha de inscrição)</label>
+      <input id="pnum" type="text" required maxlength="40" placeholder="${esc(CONFIG.prefixoNumero)}-${CONFIG.anoLectivo}-001">
+      <label for="pal">Nome do aluno</label><input id="pal" type="text" required minlength="3" maxlength="100">
+      <p class="erro" id="erroPed" role="alert"></p>
+      <button class="btn full" id="bPed">Pedir acesso</button>
+    </form>
+    <button class="link" id="sair" type="button">Sair</button>`);
+  $("#sair").onclick = sair;
+  $("#fPed").onsubmit = async e => {
+    e.preventDefault();
+    const b = $("#bPed"); b.disabled = true; $("#erroPed").textContent = "";
+    try{
+      await Promise.race([
+        setDoc(doc(fs, "pedidosAcesso", user.uid), { email:user.email, nomeEncarregado:$("#pn").value.trim(),
+          contacto:$("#pc").value.trim(), numeroAluno:$("#pnum").value.trim(), nomeAluno:$("#pal").value.trim(),
+          criadoEm:serverTimestamp() }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("tempo")), 25000))
+      ]);
+    }catch(err){
+      console.error(err);
+      $("#erroPed").textContent = err.message === "tempo" ? "A ligação está lenta. Verifique a internet e tente de novo."
+                                                           : "Não foi possível enviar o pedido. Tente de novo.";
+      b.disabled = false;
+    }
+  };
+}
+function mostrarEspera(){
+  cartao(`<div style="text-align:center"><div style="font-size:2.4rem;color:var(--green)">✓</div>
+    <h2>Pedido enviado</h2>
+    <p class="sub">O centro vai verificar o seu pedido e aprovar o acesso. Volte a esta página mais tarde: assim que for aprovado, os dados do seu educando aparecem aqui.</p>
+    <button class="btn sec" id="sair" type="button">Sair</button></div>`);
+  $("#sair").onclick = sair;
+}
+
+/* ---------- Portal ---------- */
+function entrarPortal(){
+  modo = "portal";
+  subsPortal.forEach(f => f()); subsPortal = [];
+  const ids = pai.alunos || [];
+  if(!ids.includes(alunoSel)) alunoSel = ids[0] || "";
+  aba = "resumo";
+  desenhar();
+  if(!ids.length) return;
+  subsPortal.push(onSnapshot(collection(fs, "avisos"), s => {
+    avisos = s.docs.map(d => ({ id:d.id, ...d.data() }))
+              .sort((a,b) => (b.criadoEm?.toMillis?.() || 0) - (a.criadoEm?.toMillis?.() || 0));
+    conteudo();
+  }, erro));
+  ligarAluno();
+}
+function ligarAluno(){
+  subsAluno.forEach(f => f()); subsAluno = [];
+  info = null; notas = []; comp = []; recibos = [];
+  if(!alunoSel){ conteudo(); return; }
+  subsAluno.push(onSnapshot(doc(fs, "portal", alunoSel), s => { info = s.exists() ? s.data() : null; conteudo(); }, erro));
+  subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "notas"), s => {
+    notas = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
+  subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "comportamento"), s => {
+    comp = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
+  subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "recibos"), s => {
+    recibos = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
+}
+function desenhar(){
+  const abas = [["resumo","Resumo"],["notas","Notas"],["comportamento","Comportamento"],["mensalidades","Mensalidades"],["avisos","Avisos"]];
+  const ids = pai?.alunos || [];
+  $("#app").innerHTML = `
+    <header class="top">
+      <div><strong>${esc(CONFIG.centro)}</strong><span>${esc(user?.email)}</span></div>
+      <button class="btn peq" id="sair" type="button">Sair</button>
+    </header>
+    <nav class="tabs">${abas.map(([k,n]) => `<button class="${aba === k ? "on" : ""}" data-aba="${k}">${n}</button>`).join("")}</nav>
+    <main>
+      ${ids.length > 1 ? `<select id="selAluno" style="margin-bottom:14px">${ids.map(id => `<option value="${id}" ${id === alunoSel ? "selected" : ""}>${id === alunoSel && info ? esc(info.nome) : "Educando " + (ids.indexOf(id) + 1)}</option>`).join("")}</select>` : ""}
+      <div id="conteudo"></div>
+    </main>`;
+  $("#sair").onclick = sair;
+  document.querySelectorAll("[data-aba]").forEach(b => b.onclick = () => { aba = b.dataset.aba; desenhar(); });
+  const sel = $("#selAluno");
+  if(sel) sel.onchange = e => { alunoSel = e.target.value; ligarAluno(); desenhar(); };
+  conteudo();
+}
+function conteudo(){
+  const el = $("#conteudo"); if(!el) return;
+  if(!(pai?.alunos || []).length){ el.innerHTML = `<div class="caixa vazio">Ainda não tem nenhum educando associado. Contacte o centro.</div>`; return; }
+  el.innerHTML = ({ resumo:vResumo, notas:vNotas, comportamento:vComp, mensalidades:vMens, avisos:vAvisos })[aba]();
+  document.querySelectorAll("[data-recibo]").forEach(b => b.onclick = () => imprimirRecibo(b.dataset.recibo));
+}
+const semDados = () => `<div class="caixa vazio">Os dados do aluno ainda não estão disponíveis. Contacte o centro.</div>`;
+const porDataDesc = (x, y) => (y.data || "").localeCompare(x.data || "");
+
+function cartaoAviso(a){
+  const quando = [a.dataEvento ? "📅 " + dataPT(a.dataEvento) : "", a.hora || "", a.local || ""].filter(Boolean).join(" · ");
+  return `<div class="caixa"><span class="etq ${a.tipo === "Reunião" ? "nao" : "ok"}">${esc(a.tipo)}</span>
+    <b style="margin-left:6px">${esc(a.titulo)}</b>
+    <p style="margin:8px 0">${esc(a.texto)}</p>${quando ? `<small>${esc(quando)}</small>` : ""}</div>`;
+}
+
+function vResumo(){
+  if(!info) return semDados();
+  const mesNum = new Date().getFullYear() === info.ano ? new Date().getMonth() : null;
+  const k = mesNum === null ? null : info.ano + "-" + String(mesNum + 1).padStart(2, "0");
+  const rec = k ? recibos.find(r => r.mes === k) : null;
+  const proxima = avisos.filter(a => a.tipo === "Reunião" && a.dataEvento >= hoje()).sort((x,y) => x.dataEvento.localeCompare(y.dataEvento))[0];
+  const mg = media(notas.map(n => n.nota));
+  const ultComp = [...comp].sort(porDataDesc)[0];
+  return `
+    <h2>${esc(info.nome)}</h2>
+    <p class="sub">${esc(info.classe)} · Turno: ${esc(info.turno)} · Nº ${esc(info.numero)}</p>
+    <div class="cartoes">
+      <div class="cartao"><b>${notaHtml(mg)}</b><small>média geral das notas</small></div>
+      <div class="cartao"><b>${k ? (rec ? "Paga" : "Por pagar") : "—"}</b><small>mensalidade de ${mesNum === null ? "este mês" : MESES[mesNum]}${k && !rec ? " (" + mt(info.mensalidade) + ")" : ""}</small></div>
+      <div class="cartao"><b>${proxima ? dataPT(proxima.dataEvento) : "—"}</b><small>${proxima ? "próxima reunião: " + esc(proxima.titulo) : "sem reunião marcada"}</small></div>
+    </div>
+    ${ultComp ? `<div class="caixa"><h3>Último registo de comportamento</h3>
+      <span class="etq ${ultComp.tipo === "Elogio" ? "ok" : "nao"}">${esc(ultComp.tipo)}</span> <small>${dataPT(ultComp.data)}</small>
+      <p style="margin:6px 0 0">${esc(ultComp.descricao)}</p></div>` : ""}
+    <h3 style="margin:18px 0 10px">Avisos do centro</h3>
+    ${avisos.slice(0, 3).map(cartaoAviso).join("") || `<div class="caixa vazio">Sem avisos por agora.</div>`}`;
+}
+
+function vNotas(){
+  if(!notas.length) return `<h2>Notas</h2><div class="caixa vazio" style="margin-top:12px">Ainda não há notas lançadas.</div>`;
+  const discs = [...new Set(notas.map(n => n.disciplina))].sort((a,b) => a.localeCompare(b, "pt"));
+  const linhas = discs.map(d => {
+    const doD = notas.filter(n => n.disciplina === d);
+    return `<tr><td><b>${esc(d)}</b></td>${CONFIG.periodos.map(p => `<td>${notaHtml(media(doD.filter(n => n.periodo === p).map(n => n.nota)))}</td>`).join("")}
+      <td><b>${notaHtml(media(doD.map(n => n.nota)))}</b></td></tr>`;
+  }).join("");
+  const lista = [...notas].sort(porDataDesc).map(n => `<tr><td><b>${esc(n.disciplina)}</b><br><small>${esc(n.periodo)} · ${esc(n.tipo)} · ${dataPT(n.data)}</small></td>
+    <td>${notaHtml(Number(n.nota))}</td></tr>`).join("");
+  return `<h2>Notas</h2><p class="sub">Escala de 0 a ${CONFIG.notaMaxima}. A vermelho: abaixo de ${CONFIG.notaPositiva}.</p>
+    <h3 style="margin-bottom:8px">Média por disciplina</h3>
+    <div class="scroll" style="margin-bottom:18px"><table><thead><tr><th>Disciplina</th>${CONFIG.periodos.map(p => `<th>${esc(p)}</th>`).join("")}<th>Geral</th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <h3 style="margin-bottom:8px">Todas as avaliações</h3>
+    <div class="scroll"><table style="min-width:320px"><tbody>${lista}</tbody></table></div>`;
+}
+
+function vComp(){
+  const l = [...comp].sort(porDataDesc);
+  return `<h2>Comportamento</h2><p class="sub">Registos feitos pelo centro.</p>` +
+    (l.length ? l.map(c => `<div class="caixa"><span class="etq ${c.tipo === "Elogio" ? "ok" : "nao"}">${esc(c.tipo)}</span>
+      <small style="margin-left:6px">${dataPT(c.data)}</small><p style="margin:8px 0 0">${esc(c.descricao)}</p></div>`).join("")
+      : `<div class="caixa vazio">Ainda não há registos.</div>`);
+}
+
+function vMens(){
+  if(!info) return semDados();
+  const linhas = MESES.map((m, i) => {
+    const k = info.ano + "-" + String(i + 1).padStart(2, "0"), r = recibos.find(x => x.mes === k);
+    return `<tr><td><b>${m}</b></td>
+      <td>${r ? `<span class="etq ok">Paga em ${dataPT(r.data)}</span>` : `<span class="etq nao">Por pagar</span>`}</td>
+      <td>${mt(r ? r.valor : info.mensalidade)}</td>
+      <td>${r ? `<button class="btn sec peq" data-recibo="${k}">Ver recibo</button>` : ""}</td></tr>`;
+  }).join("");
+  return `<h2>Mensalidades ${info.ano}</h2><p class="sub">Quando o centro regista um pagamento, o recibo aparece aqui automaticamente.</p>
+    <div class="scroll"><table><thead><tr><th>Mês</th><th>Estado</th><th>Valor</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+}
+
+function vAvisos(){
+  return `<h2>Avisos e reuniões</h2><p class="sub">Informações do centro para todos os encarregados.</p>` +
+    (avisos.map(cartaoAviso).join("") || `<div class="caixa vazio">Sem avisos por agora.</div>`);
+}
+
+function imprimirRecibo(k){
+  const r = recibos.find(x => x.mes === k); if(!r || !info) return;
+  const [ano, mes] = k.split("-");
+  const linhas = [["Aluno", r.aluno || info.nome], ["Número do aluno", info.numero], ["Classe", r.classe || info.classe],
+    ["Referente a", MESES[Number(mes) - 1] + " de " + ano], ["Valor pago", mt(r.valor)], ["Data do pagamento", dataPT(r.data)]];
+  $("#printArea").innerHTML = `
+    <h1>${esc(CONFIG.centro)}</h1>
+    <div class="sl">${esc(CONFIG.slogan)}${CONFIG.local ? " · " + esc(CONFIG.local) : ""}${CONFIG.contacto ? " · " + esc(CONFIG.contacto) : ""}</div>
+    <h2>RECIBO Nº ${esc(r.numero)}</h2>
+    <table>${linhas.map(([a, b]) => `<tr><td>${a}</td><td>${esc(b)}</td></tr>`).join("")}</table>
+    <p style="margin-top:22px">Recebemos o valor acima referido, relativo à mensalidade indicada.</p>
+    <p style="margin-top:34px">______________________________<br>${esc(CONFIG.centro)}</p>`;
+  window.print();
+}
+</script>
+</body>
+</html>

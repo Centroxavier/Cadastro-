@@ -125,13 +125,14 @@ const erro = e => { console.error(e); toast("Não foi possível ler os dados. Te
 let user = null, pai = null, pedido = null, carregado = { pai:false, ped:false };
 let subsBase = [], subsPortal = [], subsAluno = [];
 let modo = "", alunoSel = "", aba = "resumo";
-let info = null, notas = [], comp = [], recibos = [], avisos = [], avisosPag = [];
+let info = null, notas = [], comp = [], recibos = [], avisos = [], avisosPag = [], presencas = [];
+const hojeL = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); };
 
 function pararTudo(){
   [...subsBase, ...subsPortal, ...subsAluno].forEach(f => f());
   subsBase = []; subsPortal = []; subsAluno = [];
   pai = null; pedido = null; carregado = { pai:false, ped:false }; modo = ""; alunoSel = "";
-  info = null; notas = []; comp = []; recibos = []; avisos = []; avisosPag = [];
+  info = null; notas = []; comp = []; recibos = []; avisos = []; avisosPag = []; presencas = [];
 }
 
 /* ---------- Entrada ---------- */
@@ -276,11 +277,13 @@ function entrarPortal(){
 }
 function ligarAluno(){
   subsAluno.forEach(f => f()); subsAluno = [];
-  info = null; notas = []; comp = []; recibos = []; avisosPag = [];
+  info = null; notas = []; comp = []; recibos = []; avisosPag = []; presencas = [];
   if(!alunoSel){ conteudo(); return; }
   subsAluno.push(onSnapshot(doc(fs, "portal", alunoSel), s => { info = s.exists() ? s.data() : null; conteudo(); }, erro));
   subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "notas"), s => {
     notas = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
+  subsAluno.push(onSnapshot(query(collection(fs, "presencas"), where("alunoId", "==", alunoSel)), s => {
+    presencas = s.docs.map(d => d.data()); conteudo(); }, e => console.error(e)));
   subsAluno.push(onSnapshot(query(collection(fs, "avisosPagamento"), where("alunoId", "==", alunoSel)), s => {
     avisosPag = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, e => console.error(e)));
   subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "comportamento"), s => {
@@ -289,7 +292,7 @@ function ligarAluno(){
     recibos = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
 }
 function desenhar(){
-  const abas = [["resumo","Resumo"],["notas","Notas"],["comportamento","Comportamento"],["mensalidades","Mensalidades"],["pagar","Pagar"],["avisos","Avisos"]];
+  const abas = [["resumo","Resumo"],["notas","Notas"],["comportamento","Comportamento"],["presencas","Presenças"],["mensalidades","Mensalidades"],["pagar","Pagar"],["avisos","Avisos"]];
   const ids = pai?.alunos || [];
   $("#app").innerHTML = `
     <header class="top">
@@ -310,7 +313,7 @@ function desenhar(){
 function conteudo(){
   const el = $("#conteudo"); if(!el) return;
   if(!(pai?.alunos || []).length){ el.innerHTML = `<div class="caixa vazio">Ainda não tem nenhum educando associado. Contacte o centro.</div>`; return; }
-  el.innerHTML = ({ resumo:vResumo, notas:vNotas, comportamento:vComp, mensalidades:vMens, pagar:vPagar, avisos:vAvisos })[aba]();
+  el.innerHTML = ({ resumo:vResumo, notas:vNotas, comportamento:vComp, presencas:vPresencas, mensalidades:vMens, pagar:vPagar, avisos:vAvisos })[aba]();
   document.querySelectorAll("[data-recibo]").forEach(b => b.onclick = () => imprimirRecibo(b.dataset.recibo));
   ligarPagar();
 }
@@ -340,6 +343,9 @@ function vResumo(){
       <div class="cartao"><b>${k ? (rec ? "Paga" : "Por pagar") : "—"}</b><small>mensalidade ${mesNum === null ? "deste mês" : "de " + MESES[mesNum]}${k && !rec ? " (" + mt(info.mensalidade) + ")" : ""}</small></div>
       <div class="cartao"><b>${proxima ? dataPT(proxima.dataEvento) : "—"}</b><small>${proxima ? "próxima reunião: " + esc(proxima.titulo) : "sem reunião marcada"}</small></div>
     </div>
+    ${(() => { const p = presencas.find(x => x.data === hojeL());
+      return `<div class="caixa"><h3>Presença de hoje</h3>${p ? `<span class="etq ${p.estado === "presente" ? "ok" : "nao"}">${p.estado === "presente" ? "Presente" : "Faltou"}</span>`
+        : `<small>Ainda sem chamada hoje.</small>`}</div>`; })()}
     ${caixaPrazo()}
     ${ultComp ? `<div class="caixa"><h3>Último registo de comportamento</h3>
       <span class="etq ${ultComp.tipo === "Elogio" ? "ok" : "nao"}">${esc(ultComp.tipo)}</span> <small>${dataPT(ultComp.data)}</small>
@@ -386,6 +392,20 @@ function vMens(){
     <div class="scroll"><table><thead><tr><th>Mês</th><th>Estado</th><th>Valor</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
 }
 
+function vPresencas(){
+  const l = [...presencas].sort((a, b) => b.data.localeCompare(a.data));
+  const np = l.filter(x => x.estado === "presente").length, nf = l.length - np;
+  const pc = l.length ? Math.round(np / l.length * 100) : null;
+  return `<h2>Presenças</h2><p class="sub">Registadas pelo centro em cada chamada.</p>
+    <div class="cartoes"><div class="cartao"><b>${np}</b><small>presenças</small></div>
+      <div class="cartao"><b>${nf}</b><small>faltas</small></div>
+      <div class="cartao"><b>${pc === null ? "—" : pc + "%"}</b><small>assiduidade</small></div></div>` +
+    (l.length ? `<div class="scroll"><table><tbody>` + l.map(x => {
+      const d = new Date(x.data + "T12:00:00"), dia = ["domingo","segunda","terça","quarta","quinta","sexta","sábado"][d.getDay()];
+      return `<tr><td><b>${dataPT(x.data)}</b><br><small>${dia}</small></td>
+        <td><span class="etq ${x.estado === "presente" ? "ok" : "nao"}">${x.estado === "presente" ? "Presente" : "Faltou"}</span></td></tr>`; }).join("") + `</tbody></table></div>`
+      : `<div class="caixa vazio">Ainda não há chamadas registadas.</div>`);
+}
 function caixaPrazo(){
   const p = estadoPrazo();
   if(p.fase === "fora" || !info) return "";

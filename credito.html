@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-MZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Micro crédito — gestão</title>
+<style>
+:root{--bg:#F2F5F3;--surface:#fff;--ink:#14201B;--muted:#5A6A62;--green:#0E5A3A;--yellow:#F5B800;--red:#C0302B;--line:#D8E0DB;--soft:#E7EFEA}
+@media (prefers-color-scheme:dark){:root{--bg:#0F1613;--surface:#18221D;--ink:#EAF1ED;--muted:#9FB0A7;--green:#3FBF86;--line:#2A3831;--soft:#1F2D26}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+h1,h2,h3{margin:0;line-height:1.25} h2{font-size:1.3rem} h3{font-size:1.02rem}
+.sub{color:var(--muted);margin:4px 0 14px} small{color:var(--muted)}
+.wrap{max-width:520px;margin:0 auto;padding:28px 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;background:var(--green);color:#fff}
+.top span{display:block;font-size:.8rem;opacity:.85}
+main{max-width:980px;margin:0 auto;padding:16px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input,select,textarea{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;font:inherit;background:var(--surface);color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--green);outline-offset:1px}
+.btn{display:inline-block;border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:600;background:var(--green);color:#fff;cursor:pointer;text-decoration:none;text-align:center}
+.btn.sec{background:var(--soft);color:var(--ink)} .btn.peq{padding:7px 11px;font-size:.88rem} .btn.full{width:100%;margin-top:14px}
+.btn.verm{background:var(--red);color:#fff} .btn:disabled{opacity:.6}
+.link{background:none;border:0;color:var(--green);font:inherit;text-decoration:underline;cursor:pointer;padding:8px 0}
+.erro{color:var(--red);min-height:1.2em;margin:8px 0 0}
+.cartoes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.cartao{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
+.cartao b{display:block;font-size:1.25rem} .cartao small{display:block}
+.caixa{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.alerta{border-left:4px solid var(--yellow)} .alerta.v{border-left-color:var(--red)}
+.etq{display:inline-block;font-size:.78rem;font-weight:700;padding:2px 9px;border-radius:99px}
+.etq.ok{background:#CFEBDD;color:#0A4A2F} .etq.nao{background:#F7D5D2;color:#8A1E19} .etq.av{background:#FBE9B0;color:#6B4E00} .etq.cur{background:var(--soft);color:var(--ink)}
+.barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px} .barra>*{flex:1 1 150px;width:auto}
+.linha{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px 14px;margin:10px 0}
+.nums div{font-size:.92rem} .nums b{display:block;font-size:1.02rem}
+.acc{display:flex;gap:6px;flex-wrap:wrap}
+dialog{border:0;border-radius:14px;padding:0;width:min(520px,94vw);background:var(--surface);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.5)} .dlg{padding:20px;max-height:88vh;overflow:auto}
+.previa{background:var(--soft);border-radius:10px;padding:10px 12px;margin-top:12px;line-height:1.7}
+.fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:10px 0}
+.fotos img{width:100%;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:pointer}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#14201B;color:#fff;padding:10px 16px;border-radius:10px;z-index:99;max-width:90vw;text-align:center}
+.vazio{color:var(--muted);text-align:center}
+#printArea{display:none}
+@media print{body>*{display:none!important} #printArea{display:block!important;color:#000;font-family:Georgia,serif;padding:24px} #printArea table{width:100%;border-collapse:collapse;margin-top:14px} #printArea td{border:1px solid #999;padding:8px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="printArea"></div>
+<dialog id="dlg"></dialog>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, setPersistence, browserSessionPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail }
+  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getFirestore, collection, doc, onSnapshot, setDoc, deleteDoc, getDocs, writeBatch, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { CONFIG, FIREBASE, normTel, linkWhatsApp } from "./config.js";
+
+/* ===== Definições (pode mudar) ===== */
+const CRED = { taxaPadrao: 50, prazoPadrao: 30, multaPadrao: 0, maxFotos: 3 };
+
+const app = initializeApp(FIREBASE);
+const auth = getAuth(app);
+const fs = getFirestore(app);
+await setPersistence(auth, browserSessionPersistence).catch(() => {});
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const mt = n => new Intl.NumberFormat("pt-PT", { maximumFractionDigits: 2 }).format(Number(n) || 0) + " MT";
+const pad = n => String(n).padStart(2, "0");
+const iso = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const hoje = () => iso(new Date());
+const dataPT = d => d ? d.split("-").reverse().join("/") : "";
+const dt = s => new Date(s + "T12:00:00");
+const somaDias = (s, n) => { const d = dt(s); d.setDate(d.getDate() + Number(n)); return iso(d); };
+const difDias = (a, b) => Math.round((dt(b) - dt(a)) / 864e5);
+const num = v => Math.max(0, Number(String(v).replace(",", ".")) || 0);
+function toast(m){ const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3400); }
+const erroGravar = e => { console.error(e); toast("Não foi possível guardar. Verifique a internet e a sessão."); };
+
+/* ---------- Cálculo de um empréstimo ---------- */
+const calcular = (valor, taxa, entrega, prazo) => {
+  const juros = Math.round(num(valor) * num(taxa)) / 100;
+  return { juros, total: num(valor) + juros, vencimento: entrega ? somaDias(entrega, Math.round(num(prazo))) : "" };
+};
+function situacao(e, ref = hoje()){
+  const pagos = (e.pagamentos || []).reduce((s, p) => s + Number(p.valor || 0), 0);
+  const fim = e.quitadoEm && e.quitadoEm < ref ? e.quitadoEm : ref;
+  const diasAtraso = Math.max(0, difDias(e.vencimento, fim));
+  const multa = Math.round(diasAtraso * Number(e.valor) * Number(e.multa || 0)) / 100;
+  const saldo = Math.round((Number(e.total) + multa - pagos) * 100) / 100;
+  const pago = saldo <= 0;
+  const dias = difDias(ref, e.vencimento);
+  const estado = pago ? "pago" : dias < 0 ? "atraso" : dias === 0 ? "hoje" : "curso";
+  return { pagos, multa, saldo: Math.max(saldo, 0), pago, dias, diasAtraso, estado };
+}
+
+/* ---------- Estado ---------- */
+let user = null, lista = [], unsub = null, filtro = { q: "", est: "todos" };
+const sit = e => situacao(e);
+
+/* ---------- Entrada ---------- */
+function mostrarLogin(){
+  $("#app").innerHTML = `<div class="wrap"><div class="card"><h2>Micro crédito</h2><p class="sub">Acesso reservado ao administrador.</p>
+    <form id="fL"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+    <label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required>
+    <p class="erro" id="er" role="alert"></p><button class="btn full" id="bl">Entrar</button></form>
+    <button class="link" id="esq" type="button">Esqueci a senha</button></div></div>`;
+  $("#fL").onsubmit = async e => {
+    e.preventDefault(); $("#er").textContent = ""; $("#bl").disabled = true;
+    try{ await signInWithEmailAndPassword(auth, $("#em").value.trim(), $("#pw").value); }
+    catch(err){ $("#er").textContent = err.code === "auth/network-request-failed" ? "Sem internet." : "Email ou senha incorrectos."; $("#bl").disabled = false; }
+  };
+  $("#esq").onclick = async () => { const em = $("#em").value.trim() || prompt("Escreva o seu email:"); if(!em) return;
+    try{ await sendPasswordResetEmail(auth, em); }catch(e){} toast("Se o email existir, enviámos um link para redefinir a senha."); };
+}
+onAuthStateChanged(auth, u => {
+  user = u; if(unsub){ unsub(); unsub = null; } lista = [];
+  if(!u) return mostrarLogin();
+  desenhar();
+  unsub = onSnapshot(collection(fs, "creditos"), s => {
+    lista = s.docs.map(d => ({ id: d.id, ...d.data() })); atualizar();
+  }, e => { console.error(e); toast("Sem permissão para ler os dados. Veja as regras da base de dados."); });
+});
+
+/* ---------- Ecrã principal ---------- */
+function desenhar(){
+  $("#app").innerHTML = `<header class="top"><div><strong>Micro crédito</strong><span>${esc(user.email)}</span></div>
+    <button class="btn sec peq" data-act="sair">Sair</button></header>
+    <main><div id="painel"></div>
+      <div class="barra"><button class="btn" data-act="novo">+ Novo empréstimo</button>
+        <select id="fEst"><option value="todos">Todos</option><option value="curso">Em curso</option><option value="atraso">Em atraso</option><option value="pago">Pagos</option></select>
+        <input id="fQ" type="text" placeholder="Procurar cliente"></div>
+      <div id="lista"></div>
+      <div class="barra" style="margin-top:18px"><button class="btn sec" data-act="csv">Exportar para Excel (CSV)</button>
+        <button class="btn sec" data-act="backup">Descarregar cópia</button></div>
+    </main>`;
+  $("#fEst").value = filtro.est; $("#fQ").value = filtro.q;
+  $("#fEst").onchange = e => { filtro.est = e.target.value; atualizar(); };
+  $("#fQ").oninput = e => { filtro.q = e.target.value; atualizar(); };
+  atualizar();
+}
+function atualizar(){
+  if(!$("#painel")) return;
+  const todos = lista.map(e => ({ e, s: sit(e) }));
+  const abertos = todos.filter(x => !x.s.pago), atraso = abertos.filter(x => x.s.estado === "atraso");
+  const semana = abertos.filter(x => x.s.dias >= 0 && x.s.dias <= 7);
+  const emprestado = todos.reduce((a, x) => a + Number(x.e.valor), 0);
+  const recebido = todos.reduce((a, x) => a + x.s.pagos, 0);
+  const receber = abertos.reduce((a, x) => a + x.s.saldo, 0);
+  const jurosPrev = todos.reduce((a, x) => a + Number(x.e.juros || 0), 0);
+  $("#painel").innerHTML = `<h2>Painel</h2><p class="sub">${lista.length} empréstimo(s) registado(s)</p>
+    <div class="cartoes">
+      <div class="cartao"><b>${mt(emprestado)}</b><small>total emprestado</small></div>
+      <div class="cartao"><b>${mt(receber)}</b><small>falta receber</small></div>
+      <div class="cartao"><b>${mt(recebido)}</b><small>já recebido</small></div>
+      <div class="cartao"><b>${mt(jurosPrev)}</b><small>juros previstos</small></div>
+      <div class="cartao"><b style="${atraso.length ? "color:var(--red)" : ""}">${atraso.length}</b><small>em atraso (${mt(atraso.reduce((a, x) => a + x.s.saldo, 0))})</small></div>
+    </div>
+    ${atraso.length ? `<div class="caixa alerta v"><b>⚠️ Em atraso:</b> ${atraso.map(x => esc(x.e.cliente) + " (" + x.s.diasAtraso + " d)").join(", ")}</div>` : ""}
+    ${semana.length ? `<div class="caixa alerta"><b>🔔 A vencer nos próximos 7 dias:</b> ${semana.map(x => esc(x.e.cliente) + " — " + (x.s.dias === 0 ? "hoje" : dataPT(x.e.vencimento))).join(", ")}</div>` : ""}`;
+  const q = filtro.q.trim().toLowerCase();
+  const ordem = { atraso: 0, hoje: 1, curso: 2, pago: 3 };
+  const v = todos.filter(x => (!q || (x.e.cliente || "").toLowerCase().includes(q))
+      && (filtro.est === "todos" || (filtro.est === "curso" ? ["curso", "hoje"].includes(x.s.estado) : x.s.estado === filtro.est)))
+    .sort((a, b) => ordem[a.s.estado] - ordem[b.s.estado] || a.e.vencimento.localeCompare(b.e.vencimento));
+  $("#lista").innerHTML = v.length ? v.map(({ e, s }) => {
+    const et = { pago:["ok", "Pago"], atraso:["nao", s.diasAtraso + " dia(s) em atraso"], hoje:["av", "Vence hoje"], curso:["cur", "Faltam " + s.dias + " dia(s)"] }[s.estado];
+    return `<div class="caixa"><div class="linha"><div><b style="font-size:1.05rem">${esc(e.cliente)}</b><br><small>${esc(e.telefone || "sem telefone")}</small></div>
+      <span class="etq ${et[0]}">${et[1]}</span></div>
+      <div class="nums"><div>Valor levado<b>${mt(e.valor)}</b></div><div>Taxa<b>${esc(e.taxa)}% (${mt(e.juros)})</b></div>
+        <div>Total a pagar<b>${mt(e.total)}</b></div><div>Vencimento<b>${dataPT(e.vencimento)}</b></div>
+        ${s.multa ? `<div>Multa de atraso<b>${mt(s.multa)}</b></div>` : ""}
+        <div>Já pago<b>${mt(s.pagos)}</b></div><div>Falta pagar<b ${s.pago ? "" : 'style="color:var(--red)"'}>${mt(s.saldo)}</b></div></div>
+      ${e.obs ? `<small>${esc(e.obs)}</small><br>` : ""}
+      <div class="acc" style="margin-top:8px">
+        ${s.pago ? "" : `<button class="btn peq" data-act="pagar" data-id="${e.id}">Registar pagamento</button>`}
+        <button class="btn sec peq" data-act="fotos" data-id="${e.id}">📷 Documentos</button>
+        ${!s.pago && lembrete(e, s) ? `<a class="btn sec peq" target="_blank" rel="noopener" href="${lembrete(e, s)}">Lembrar (WhatsApp)</a>` : ""}
+        ${(e.pagamentos || []).length ? `<button class="btn sec peq" data-act="recibo" data-id="${e.id}">Recibo</button>` : ""}
+        <button class="btn sec peq" data-act="editar" data-id="${e.id}">Editar</button>
+        <button class="btn sec peq" data-act="eliminar" data-id="${e.id}">Eliminar</button></div></div>`;
+  }).join("") : `<div class="caixa vazio">${lista.length ? "Nenhum empréstimo neste filtro." : "Ainda não há empréstimos. Toque em “+ Novo empréstimo”."}</div>`;
+}
+function lembrete(e, s){
+  const quando = s.estado === "atraso" ? `está em atraso há ${s.diasAtraso} dia(s)` : s.estado === "hoje" ? "vence hoje" : `vence a ${dataPT(e.vencimento)}`;
+  return linkWhatsApp(e.telefone, `Bom dia, ${e.cliente}. Lembrete: o seu pagamento de ${mt(s.saldo)} ${quando}. Obrigado.`);
+}
+
+/* ---------- Formulário ---------- */
+function abrirForm(id){
+  const e = lista.find(x => x.id === id) || {};
+  const v = { cliente:e.cliente || "", telefone:e.telefone || "", valor:e.valor ?? "", taxa:e.taxa ?? CRED.taxaPadrao,
+    dataEntrega:e.dataEntrega || hoje(), prazo:e.prazo ?? CRED.prazoPadrao, multa:e.multa ?? CRED.multaPadrao, obs:e.obs || "" };
+  const d = $("#dlg");
+  d.innerHTML = `<form class="dlg" id="fE"><h2>${id ? "Editar empréstimo" : "Novo empréstimo"}</h2>
+    <label for="eC">Nome do cliente</label><input id="eC" type="text" required maxlength="100" value="${esc(v.cliente)}">
+    <label for="eT">Telefone (obrigatório)</label><input id="eT" type="tel" required inputmode="tel" maxlength="20" placeholder="84 000 0000" value="${esc(v.telefone)}">
+    <label for="eV">Valor levado (MT)</label><input id="eV" type="number" required min="1" step="any" inputmode="decimal" value="${esc(v.valor)}">
+    <label for="eX">Taxa (%)</label><input id="eX" type="number" required min="0" step="any" inputmode="decimal" value="${esc(v.taxa)}">
+    <label for="eD">Data em que entregou o dinheiro</label><input id="eD" type="date" required value="${esc(v.dataEntrega)}">
+    <label for="eP">Prazo de pagamento (dias)</label><input id="eP" type="number" required min="1" step="1" inputmode="numeric" value="${esc(v.prazo)}">
+    <label for="eM">Multa por dia de atraso (% do valor, 0 = sem multa)</label><input id="eM" type="number" min="0" step="any" inputmode="decimal" value="${esc(v.multa)}">
+    <label for="eO">Observações</label><textarea id="eO" rows="2" maxlength="300">${esc(v.obs)}</textarea>
+    <div class="previa" id="prev"></div>
+    <div class="acc" style="margin-top:14px;justify-content:flex-end"><button type="button" class="btn sec" data-act="fechar">Cancelar</button><button class="btn">Guardar</button></div></form>`;
+  d.showModal();
+  const prev = () => { const c = calcular($("#eV").value, $("#eX").value, $("#eD").value, $("#eP").value);
+    $("#prev").innerHTML = `Juros: <b>${mt(c.juros)}</b><br>Total a pagar: <b>${mt(c.total)}</b><br>Vencimento: <b>${dataPT(c.vencimento) || "—"}</b>`; };
+  ["eV", "eX", "eD", "eP"].forEach(i => $("#" + i).oninput = prev); prev();
+  $("#fE").onsubmit = ev => {
+    ev.preventDefault();
+    if(!normTel($("#eT").value)){ toast("Escreva um telefone válido, com 9 dígitos."); return; }
+    const c = calcular($("#eV").value, $("#eX").value, $("#eD").value, $("#eP").value);
+    if(!(num($("#eV").value) > 0) || !c.vencimento){ toast("Confira o valor, a data e o prazo."); return; }
+    const dados = { cliente:$("#eC").value.trim(), telefone:$("#eT").value.trim(), valor:num($("#eV").value), taxa:num($("#eX").value),
+      juros:c.juros, total:c.total, dataEntrega:$("#eD").value, prazo:Math.round(num($("#eP").value)), vencimento:c.vencimento,
+      multa:num($("#eM").value), obs:$("#eO").value.trim() };
+    const ref = id ? doc(fs, "creditos", id) : doc(collection(fs, "creditos"));
+    if(!id){ dados.pagamentos = []; dados.criadoEm = serverTimestamp(); }
+    setDoc(ref, dados, { merge: true }).then(() => { d.close(); toast("Guardado."); }).catch(erroGravar);
+  };
+}
+
+/* ---------- Pagamentos ---------- */
+function abrirPagar(id){
+  const e = lista.find(x => x.id === id); if(!e) return; const s = sit(e);
+  const d = $("#dlg");
+  d.innerHTML = `<form class="dlg" id="fP"><h2>Pagamento — ${esc(e.cliente)}</h2>
+    <p class="sub">Falta pagar: <b>${mt(s.saldo)}</b>${s.multa ? " (inclui multa de " + mt(s.multa) + ")" : ""}</p>
+    <label for="pV">Valor recebido (MT)</label><input id="pV" type="number" required min="0.01" step="any" inputmode="decimal" value="${s.saldo}">
+    <label for="pD">Data</label><input id="pD" type="date" required value="${hoje()}">
+    ${(e.pagamentos || []).length ? `<h3 style="margin-top:14px">Pagamentos já registados</h3>` + e.pagamentos.map((p, i) =>
+      `<div class="linha" style="padding:6px 0;border-top:1px solid var(--line)"><span>${dataPT(p.data)} — <b>${mt(p.valor)}</b></span>
+       <button type="button" class="btn sec peq" data-act="delPag" data-id="${id}" data-i="${i}">Apagar</button></div>`).join("") : ""}
+    <div class="acc" style="margin-top:14px;justify-content:flex-end"><button type="button" class="btn sec" data-act="fechar">Fechar</button><button class="btn">Registar</button></div></form>`;
+  d.showModal();
+  $("#fP").onsubmit = ev => {
+    ev.preventDefault();
+    const val = num($("#pV").value), data = $("#pD").value; if(!val || !data) return;
+    const novo = { ...e, pagamentos: [...(e.pagamentos || []), { data, valor: val }] };
+    const ref = situacao({ ...novo, quitadoEm: data }, data);
+    const dados = { pagamentos: novo.pagamentos, quitadoEm: ref.pago ? data : "" };
+    setDoc(doc(fs, "creditos", id), dados, { merge: true }).then(() => { $("#dlg").close(); toast(ref.pago ? "Empréstimo totalmente pago." : "Pagamento registado."); }).catch(erroGravar);
+  };
+}
+function apagarPag(id, i){
+  const e = lista.find(x => x.id === id); if(!e || !confirm("Apagar este pagamento?")) return;
+  const pagamentos = e.pagamentos.filter((_, k) => k !== i);
+  setDoc(doc(fs, "creditos", id), { pagamentos, quitadoEm: "" }, { merge: true }).then(() => { $("#dlg").close(); }).catch(erroGravar);
+}
+function recibo(id){
+  const e = lista.find(x => x.id === id); if(!e) return; const s = sit(e);
+  $("#printArea").innerHTML = `<h1>Recibo de pagamento</h1><p>Cliente: <b>${esc(e.cliente)}</b> · Tel.: ${esc(e.telefone)}</p>
+    <table><tr><td>Valor levado</td><td>${mt(e.valor)}</td></tr><tr><td>Taxa</td><td>${esc(e.taxa)}% (${mt(e.juros)})</td></tr>
+    <tr><td>Total a pagar</td><td>${mt(e.total)}</td></tr><tr><td>Vencimento</td><td>${dataPT(e.vencimento)}</td></tr>
+    ${(e.pagamentos || []).map(p => `<tr><td>Pago em ${dataPT(p.data)}</td><td>${mt(p.valor)}</td></tr>`).join("")}
+    <tr><td><b>Falta pagar</b></td><td><b>${mt(s.saldo)}</b></td></tr></table>
+    <p style="margin-top:30px">______________________________<br>Assinatura</p>`;
+  window.print();
+}
+
+/* ---------- Fotos dos documentos ---------- */
+let fotosUnsub = null, fotosId = "";
+function abrirFotos(id){
+  const e = lista.find(x => x.id === id); if(!e) return; fotosId = id;
+  const d = $("#dlg");
+  d.innerHTML = `<div class="dlg"><h2>Documentos — ${esc(e.cliente)}</h2><p class="sub">Até ${CRED.maxFotos} fotos (BI, contrato, comprovativo). Toque numa foto para a ver maior.</p>
+    <div class="fotos" id="gal"><small>A carregar…</small></div>
+    <label for="fIn" class="btn" style="cursor:pointer">📷 Tirar foto / escolher imagem</label>
+    <input id="fIn" type="file" accept="image/*" capture="environment" style="display:none">
+    <div class="acc" style="margin-top:14px;justify-content:flex-end"><button type="button" class="btn sec" data-act="fechar">Fechar</button></div></div>`;
+  d.showModal();
+  if(fotosUnsub) fotosUnsub();
+  let fotos = [];
+  fotosUnsub = onSnapshot(collection(fs, "creditos", id, "fotos"), s => {
+    fotos = s.docs.map(x => ({ id: x.id, ...x.data() })).sort((a, b) => (a.criadoEm?.toMillis?.() || 0) - (b.criadoEm?.toMillis?.() || 0));
+    const g = $("#gal"); if(!g) return;
+    g.innerHTML = fotos.length ? fotos.map(f => `<div><img src="${f.dados}" alt="Documento" data-act="ver" data-id="${f.id}"><button class="btn sec peq" style="width:100%;margin-top:4px" data-act="delFoto" data-id="${f.id}">Apagar</button></div>`).join("") : `<small>Ainda não há fotos.</small>`;
+    g.querySelectorAll("img").forEach(im => im.onclick = () => { const w = window.open(); if(w){ w.document.write(`<img src="${im.src}" style="max-width:100%">`); } });
+  }, e2 => console.error(e2));
+  $("#fIn").onchange = async ev => {
+    const f = ev.target.files[0]; ev.target.value = ""; if(!f) return;
+    if(fotos.length >= CRED.maxFotos){ toast("Já tem " + CRED.maxFotos + " fotos. Apague uma para juntar outra."); return; }
+    try{
+      const dados = await reduzir(f);
+      await setDoc(doc(collection(fs, "creditos", fotosId, "fotos")), { dados, criadoEm: serverTimestamp() });
+      toast("Foto guardada.");
+    }catch(err){ console.error(err); toast("Não foi possível guardar a foto."); }
+  };
+}
+function reduzir(file){   // reduz a foto para caber na base de dados (≈100–250 KB)
+  return new Promise((ok, falha) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      let L = 1100, k = Math.min(1, L / Math.max(im.width, im.height)), q = 0.65, out = "";
+      for(let t = 0; t < 4; t++){
+        const c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        out = c.toDataURL("image/jpeg", q);
+        if(out.length < 600000) break; k *= 0.8; q -= 0.1;
+      }
+      URL.revokeObjectURL(url); out.length < 800000 ? ok(out) : falha(new Error("grande"));
+    };
+    im.onerror = () => falha(new Error("imagem")); im.src = url;
+  });
+}
+
+/* ---------- Eliminar, exportar ---------- */
+async function eliminar(id){
+  const e = lista.find(x => x.id === id); if(!e) return;
+  if(!confirm(`Eliminar o empréstimo de ${e.cliente}, com as fotos e os pagamentos? Não pode ser desfeito.`)) return;
+  try{
+    const fs2 = await getDocs(collection(fs, "creditos", id, "fotos")), b = writeBatch(fs);
+    fs2.forEach(f => b.delete(f.ref)); b.delete(doc(fs, "creditos", id)); await b.commit();
+  }catch(err){ erroGravar(err); }
+}
+function baixar(nome, txt, tipo){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: tipo })); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function csv(){
+  const cab = ["Cliente","Telefone","Valor","Taxa %","Juros","Total","Entrega","Prazo (dias)","Vencimento","Pago","Falta pagar","Estado"];
+  const q = c => '"' + String(c ?? "").replace(/"/g, '""') + '"';
+  const lin = lista.map(e => { const s = sit(e); return [e.cliente, e.telefone, e.valor, e.taxa, e.juros, e.total, e.dataEntrega, e.prazo, e.vencimento, s.pagos, s.saldo, s.estado].map(q).join(";"); });
+  baixar("micro-credito.csv", "﻿" + [cab.map(q).join(";"), ...lin].join("\r\n"), "text/csv;charset=utf-8");
+}
+function backup(){
+  const limpo = lista.map(({ id, ...r }) => ({ id, ...r, criadoEm: undefined }));
+  baixar("copia-micro-credito-" + hoje() + ".json", JSON.stringify(limpo, null, 1), "application/json");
+  toast("Cópia descarregada (sem as fotos).");
+}
+
+/* ---------- Eventos ---------- */
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if(!b || b.tagName === "IMG") return;
+  const id = b.dataset.id;
+  ({ sair: () => signOut(auth), novo: () => abrirForm(), editar: () => abrirForm(id), pagar: () => abrirPagar(id),
+     fotos: () => abrirFotos(id), recibo: () => recibo(id), eliminar: () => eliminar(id), csv, backup,
+     delPag: () => apagarPag(id, Number(b.dataset.i)),
+     delFoto: () => { if(confirm("Apagar esta foto?")) deleteDoc(doc(fs, "creditos", fotosId, "fotos", id)).catch(erroGravar); },
+     fechar: () => $("#dlg").close() })[b.dataset.act]?.();
+});
+$("#dlg").addEventListener("close", () => { if(fotosUnsub){ fotosUnsub(); fotosUnsub = null; } });
+</script>
+</body>
+</html>

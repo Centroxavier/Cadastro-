@@ -83,6 +83,9 @@ tr:last-child td{border-bottom:0}
   #printArea td:first-child{width:38%;font-weight:bold}
   @page{margin:16mm}
 }
+.metodo{border:1.5px solid var(--line,#d9dee3);border-radius:12px;padding:14px;margin-bottom:12px;background:#fff}
+.metodo .num{font-size:1.5rem;font-weight:700;letter-spacing:.04em;margin:6px 0}
+.metodo .btn{display:inline-block;text-decoration:none;text-align:center;margin:0 6px 6px 0}
 </style>
 </head>
 <body>
@@ -94,9 +97,9 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebas
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
          sendPasswordResetEmail }
   from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { getFirestore, collection, doc, onSnapshot, setDoc, serverTimestamp }
+import { getFirestore, collection, doc, onSnapshot, setDoc, query, where, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { CONFIG, FIREBASE } from "./config.js";
+import { CONFIG, FIREBASE, rotuloTurno, normTel, emailDeTel, ehEmailTel, verConta, estadoPrazo, icsLembrete } from "./config.js";
 
 const app = initializeApp(FIREBASE);
 const auth = getAuth(app);
@@ -122,13 +125,13 @@ const erro = e => { console.error(e); toast("Não foi possível ler os dados. Te
 let user = null, pai = null, pedido = null, carregado = { pai:false, ped:false };
 let subsBase = [], subsPortal = [], subsAluno = [];
 let modo = "", alunoSel = "", aba = "resumo";
-let info = null, notas = [], comp = [], recibos = [], avisos = [];
+let info = null, notas = [], comp = [], recibos = [], avisos = [], avisosPag = [];
 
 function pararTudo(){
   [...subsBase, ...subsPortal, ...subsAluno].forEach(f => f());
   subsBase = []; subsPortal = []; subsAluno = [];
   pai = null; pedido = null; carregado = { pai:false, ped:false }; modo = ""; alunoSel = "";
-  info = null; notas = []; comp = []; recibos = []; avisos = [];
+  info = null; notas = []; comp = []; recibos = []; avisos = []; avisosPag = [];
 }
 
 /* ---------- Entrada ---------- */
@@ -138,13 +141,20 @@ function cartao(html){
       <h1>${esc(CONFIG.centro)}</h1><p class="slogan">${esc(CONFIG.slogan)}</p>${html}
     </div></div></div>`;
 }
+// Aceita email ou telefone. O telefone vira uma conta interna (9 dígitos @tel.centroxavier.app).
+function contaDe(txt){
+  const t = String(txt || "").trim();
+  if(t.includes("@")) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) && !ehEmailTel(t) ? t.toLowerCase() : "";
+  return normTel(t) ? emailDeTel(t) : "";
+}
 function mostrarLogin(criar){
   cartao(`
     <div class="sep"><button type="button" data-m="entrar" class="${criar ? "" : "on"}">Entrar</button>
       <button type="button" data-m="criar" class="${criar ? "on" : ""}">Criar conta</button></div>
     <p class="aviso-i">Portal dos encarregados: notas, comportamento, reuniões e recibos do seu educando.</p>
     <form id="fLogin">
-      <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+      <label for="em">Email ou número de telefone</label>
+      <input id="em" type="text" autocomplete="username" inputmode="email" required maxlength="100" placeholder="exemplo@gmail.com ou 84 000 0000">
       <label for="pw">Senha${criar ? " (mínimo 6 caracteres)" : ""}</label>
       <input id="pw" type="password" autocomplete="${criar ? "new-password" : "current-password"}" required minlength="6">
       ${criar ? `<label for="pw2">Repetir a senha</label><input id="pw2" type="password" autocomplete="new-password" required minlength="6">` : ""}
@@ -158,18 +168,20 @@ function mostrarLogin(criar){
     const msg = m => { $("#erroLogin").textContent = m; };
     msg("");
     if(criar && $("#pw").value !== $("#pw2").value) return msg("As senhas não coincidem.");
+    const conta = contaDe($("#em").value);
+    if(!conta) return msg("Escreva um email válido ou um número de telefone com 9 dígitos (ex.: 84 000 0000).");
     const b = $("#bLogin"); b.disabled = true;
     try{
-      if(criar) await createUserWithEmailAndPassword(auth, $("#em").value.trim(), $("#pw").value);
-      else await signInWithEmailAndPassword(auth, $("#em").value.trim(), $("#pw").value);
+      if(criar) await createUserWithEmailAndPassword(auth, conta, $("#pw").value);
+      else await signInWithEmailAndPassword(auth, conta, $("#pw").value);
     }catch(err){
       const c = err.code || "";
       msg(c === "auth/network-request-failed" ? "Sem internet. Ligue-se e tente de novo."
-        : c === "auth/email-already-in-use" ? "Já existe uma conta com este email. Use “Entrar”."
+        : c === "auth/email-already-in-use" ? "Já existe uma conta com este email ou número. Use “Entrar”."
         : c === "auth/weak-password" ? "A senha é fraca. Use pelo menos 6 caracteres."
-        : c === "auth/invalid-email" ? "Email inválido."
+        : c === "auth/invalid-email" ? "Email ou número inválido."
         : c === "auth/too-many-requests" ? "Muitas tentativas. Espere uns minutos."
-        : criar ? "Não foi possível criar a conta." : "Email ou senha incorrectos.");
+        : criar ? "Não foi possível criar a conta." : "Email/telefone ou senha incorrectos.");
       b.disabled = false;
     }
   };
@@ -177,6 +189,7 @@ function mostrarLogin(criar){
   if(esq) esq.onclick = async () => {
     const em = $("#em").value.trim() || prompt("Escreva o seu email:");
     if(!em) return;
+    if(!em.includes("@")) return toast("Contas criadas com telefone não têm recuperação automática. Contacte o centro" + (CONFIG.contacto ? " (" + CONFIG.contacto + ")" : "") + " para repor a senha.");
     try{ await sendPasswordResetEmail(auth, em); }catch(e){}
     toast("Se o email existir, enviámos um link para redefinir a senha.");
   };
@@ -209,7 +222,7 @@ function mostrarPedido(){
     <form id="fPed">
       <label for="pn">O seu nome completo</label><input id="pn" type="text" required minlength="3" maxlength="100">
       <label for="pc">Contacto (telefone ou WhatsApp)</label>
-      <input id="pc" type="tel" required pattern="[0-9+ ]{8,20}" maxlength="20" inputmode="tel">
+      <input id="pc" type="tel" required pattern="[0-9+ ]{8,20}" maxlength="20" inputmode="tel" value="${ehEmailTel(user?.email) ? esc(String(user.email).split("@")[0]) : ""}">
       <label for="pnum">Número do aluno (está na ficha de inscrição)</label>
       <input id="pnum" type="text" required maxlength="40" placeholder="${esc(CONFIG.prefixoNumero)}-${CONFIG.anoLectivo}-001">
       <label for="pal">Nome do aluno</label><input id="pal" type="text" required minlength="3" maxlength="100">
@@ -220,6 +233,7 @@ function mostrarPedido(){
   $("#sair").onclick = sair;
   $("#fPed").onsubmit = async e => {
     e.preventDefault();
+    if(!normTel($("#pc").value)){ $("#erroPed").textContent = "Escreva um número de telefone válido, com 9 dígitos."; return; }
     const b = $("#bPed"); b.disabled = true; $("#erroPed").textContent = "";
     try{
       await Promise.race([
@@ -262,22 +276,24 @@ function entrarPortal(){
 }
 function ligarAluno(){
   subsAluno.forEach(f => f()); subsAluno = [];
-  info = null; notas = []; comp = []; recibos = [];
+  info = null; notas = []; comp = []; recibos = []; avisosPag = [];
   if(!alunoSel){ conteudo(); return; }
   subsAluno.push(onSnapshot(doc(fs, "portal", alunoSel), s => { info = s.exists() ? s.data() : null; conteudo(); }, erro));
   subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "notas"), s => {
     notas = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
+  subsAluno.push(onSnapshot(query(collection(fs, "avisosPagamento"), where("alunoId", "==", alunoSel)), s => {
+    avisosPag = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, e => console.error(e)));
   subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "comportamento"), s => {
     comp = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
   subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "recibos"), s => {
     recibos = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
 }
 function desenhar(){
-  const abas = [["resumo","Resumo"],["notas","Notas"],["comportamento","Comportamento"],["mensalidades","Mensalidades"],["avisos","Avisos"]];
+  const abas = [["resumo","Resumo"],["notas","Notas"],["comportamento","Comportamento"],["mensalidades","Mensalidades"],["pagar","Pagar"],["avisos","Avisos"]];
   const ids = pai?.alunos || [];
   $("#app").innerHTML = `
     <header class="top">
-      <div><strong>${esc(CONFIG.centro)}</strong><span>${esc(user?.email)}</span></div>
+      <div><strong>${esc(CONFIG.centro)}</strong><span>${esc(verConta(user?.email))}</span></div>
       <button class="btn peq" id="sair" type="button">Sair</button>
     </header>
     <nav class="tabs">${abas.map(([k,n]) => `<button class="${aba === k ? "on" : ""}" data-aba="${k}">${n}</button>`).join("")}</nav>
@@ -294,8 +310,9 @@ function desenhar(){
 function conteudo(){
   const el = $("#conteudo"); if(!el) return;
   if(!(pai?.alunos || []).length){ el.innerHTML = `<div class="caixa vazio">Ainda não tem nenhum educando associado. Contacte o centro.</div>`; return; }
-  el.innerHTML = ({ resumo:vResumo, notas:vNotas, comportamento:vComp, mensalidades:vMens, avisos:vAvisos })[aba]();
+  el.innerHTML = ({ resumo:vResumo, notas:vNotas, comportamento:vComp, mensalidades:vMens, pagar:vPagar, avisos:vAvisos })[aba]();
   document.querySelectorAll("[data-recibo]").forEach(b => b.onclick = () => imprimirRecibo(b.dataset.recibo));
+  ligarPagar();
 }
 const semDados = () => `<div class="caixa vazio">Os dados do aluno ainda não estão disponíveis. Contacte o centro.</div>`;
 const porDataDesc = (x, y) => (y.data || "").localeCompare(x.data || "");
@@ -317,12 +334,13 @@ function vResumo(){
   const ultComp = [...comp].sort(porDataDesc)[0];
   return `
     <h2>${esc(info.nome)}</h2>
-    <p class="sub">${esc(info.classe)} · Turno: ${esc(info.turno)} · Nº ${esc(info.numero)}</p>
+    <p class="sub">${esc(info.classe)} · Turno: ${esc(rotuloTurno(info.turno))} · Nº ${esc(info.numero)}</p>
     <div class="cartoes">
       <div class="cartao"><b>${notaHtml(mg)}</b><small>média geral das notas</small></div>
-      <div class="cartao"><b>${k ? (rec ? "Paga" : "Por pagar") : "—"}</b><small>mensalidade de ${mesNum === null ? "este mês" : MESES[mesNum]}${k && !rec ? " (" + mt(info.mensalidade) + ")" : ""}</small></div>
+      <div class="cartao"><b>${k ? (rec ? "Paga" : "Por pagar") : "—"}</b><small>mensalidade ${mesNum === null ? "deste mês" : "de " + MESES[mesNum]}${k && !rec ? " (" + mt(info.mensalidade) + ")" : ""}</small></div>
       <div class="cartao"><b>${proxima ? dataPT(proxima.dataEvento) : "—"}</b><small>${proxima ? "próxima reunião: " + esc(proxima.titulo) : "sem reunião marcada"}</small></div>
     </div>
+    ${caixaPrazo()}
     ${ultComp ? `<div class="caixa"><h3>Último registo de comportamento</h3>
       <span class="etq ${ultComp.tipo === "Elogio" ? "ok" : "nao"}">${esc(ultComp.tipo)}</span> <small>${dataPT(ultComp.data)}</small>
       <p style="margin:6px 0 0">${esc(ultComp.descricao)}</p></div>` : ""}
@@ -366,6 +384,85 @@ function vMens(){
   }).join("");
   return `<h2>Mensalidades ${info.ano}</h2><p class="sub">Quando o centro regista um pagamento, o recibo aparece aqui automaticamente.</p>
     <div class="scroll"><table><thead><tr><th>Mês</th><th>Estado</th><th>Valor</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+}
+
+function caixaPrazo(){
+  const p = estadoPrazo();
+  if(p.fase === "fora" || !info) return "";
+  const k = info.ano + "-" + String((p.mes ?? 0) + 1).padStart(2, "0");
+  if(recibos.some(r => r.mes === k)) return "";
+  const cor = p.fase === "dentro" ? "var(--green)" : p.fase === "fechou" ? "#b3261e" : "var(--muted)";
+  return `<div class="caixa" style="border-left:4px solid ${cor}"><b>🔔 Lembrete de pagamento</b>
+    <p style="margin:6px 0 10px">${esc(p.texto)}</p>
+    <button class="btn peq" data-ir="pagar">Pagar agora</button></div>`;
+}
+
+const metodosOk = () => Object.entries(CONFIG.pagar || {});
+function mesesPorPagar(){
+  return MESES.map((m, i) => ({ i, k:info.ano + "-" + String(i + 1).padStart(2, "0"), m })).filter(x => !recibos.some(r => r.mes === x.k));
+}
+function vPagar(){
+  if(!info) return semDados();
+  const p = estadoPrazo(), abertos = mesesPorPagar();
+  const alvo = p.mes ?? 0;
+  const pre = abertos.find(x => x.i >= alvo) || abertos[0];
+  const enviados = [...avisosPag].sort((x, y) => (y.criadoEm?.toMillis?.() || 0) - (x.criadoEm?.toMillis?.() || 0));
+  const cartaoM = ([id, m]) => {
+    if(m.ussd) return `<div class="metodo"><b>${esc(m.nome)}</b>
+      <div class="num">${esc(m.numero)}</div>
+      <p class="sub" style="margin:4px 0 10px">Envie ${mt(info.mensalidade)} para este número. Toque em “Abrir ${esc(m.nome)}” para abrir o menu (${esc(m.ussd)}) no telefone.</p>
+      <a class="btn" href="tel:${encodeURIComponent(m.ussd)}">Abrir ${esc(m.nome)}</a>
+      <button class="btn sec" type="button" data-copiar="${esc(m.numero)}">Copiar número</button></div>`;
+    return `<div class="metodo"><b>${esc(m.nome)}</b> <small>${esc(m.banco)}</small>
+      <div class="num">${esc(m.conta)}</div>
+      <p class="sub" style="margin:4px 0 10px">Faça a transferência de ${mt(info.mensalidade)} na app ou no balcão do banco e guarde o comprovativo.</p>
+      <button class="btn" type="button" data-copiar="${esc(m.conta)}">Copiar conta</button></div>`;
+  };
+  return `<h2>Pagar mensalidade</h2>
+    <p class="sub">${esc(info.nome)} · ${mt(info.mensalidade)} por mês · prazo: dia ${CONFIG.pagamento.de} a ${CONFIG.pagamento.ate}.</p>
+    ${p.fase !== "fora" ? `<div class="caixa" style="border-left:4px solid var(--green)"><b>🔔</b> ${esc(p.texto)}
+      <div style="margin-top:10px"><button class="btn sec peq" type="button" data-lembrar="1">Lembrar-me no telemóvel (calendário)</button></div></div>` : ""}
+    <h3 style="margin:16px 0 8px">1. Escolha como pagar</h3>
+    ${metodosOk().map(cartaoM).join("")}
+    <p class="sub">O dinheiro vai directamente para o centro. O recibo só aparece aqui depois de o centro confirmar o pagamento.</p>
+    <h3 style="margin:16px 0 8px">2. Depois de pagar, avise o centro</h3>
+    ${abertos.length ? `<form id="fJaPaguei" class="caixa">
+      <label for="jpMes">Mês pago</label>
+      <select id="jpMes">${abertos.map(x => `<option value="${x.k}" ${pre && x.k === pre.k ? "selected" : ""}>${x.m} ${info.ano}</option>`).join("")}</select>
+      <label for="jpMet">Forma de pagamento</label>
+      <select id="jpMet">${metodosOk().map(([id, m]) => `<option value="${esc(m.nome)}">${esc(m.nome)}</option>`).join("")}</select>
+      <label for="jpRef">Código da transacção (opcional)</label>
+      <input id="jpRef" type="text" maxlength="60" placeholder="ex.: código da mensagem recebida">
+      <button class="btn full" id="jpBtn" style="margin-top:12px">Já paguei</button></form>`
+      : `<div class="caixa vazio">Todas as mensalidades de ${info.ano} estão pagas. Obrigado!</div>`}
+    ${enviados.length ? `<h3 style="margin:16px 0 8px">Avisos enviados</h3>` + enviados.map(a => {
+      const pg = recibos.some(r => r.mes === a.mes);
+      return `<div class="caixa"><b>${MESES[Number(a.mes.slice(5)) - 1]} ${a.mes.slice(0, 4)}</b> · ${esc(a.metodo)}
+        <span class="etq ${pg ? "ok" : "nao"}" style="margin-left:6px">${pg ? "Confirmado" : "A aguardar confirmação"}</span></div>`; }).join("") : ""}`;
+}
+function ligarPagar(){
+  document.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => { aba = b.dataset.ir; desenhar(); });
+  document.querySelectorAll("[data-copiar]").forEach(b => b.onclick = async () => {
+    try{ await navigator.clipboard.writeText(b.dataset.copiar); toast("Copiado: " + b.dataset.copiar); }
+    catch(e){ prompt("Copie o número:", b.dataset.copiar); }
+  });
+  document.querySelectorAll("[data-lembrar]").forEach(b => b.onclick = () => {
+    const blob = new Blob([icsLembrete(info?.nome)], { type:"text/calendar" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "lembrete-mensalidade.ics";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("Abra o ficheiro para guardar o lembrete no calendário.");
+  });
+  const f = $("#fJaPaguei");
+  if(f) f.onsubmit = async e => {
+    e.preventDefault();
+    const b = $("#jpBtn"); b.disabled = true;
+    try{
+      await setDoc(doc(collection(fs, "avisosPagamento")), { alunoId:alunoSel, uid:user.uid, nomeAluno:info.nome, numero:info.numero,
+        mes:$("#jpMes").value, metodo:$("#jpMet").value, referencia:$("#jpRef").value.trim().slice(0, 60),
+        valor:Number(info.mensalidade) || 0, criadoEm:serverTimestamp() });
+      toast("Aviso enviado. O centro vai confirmar e o recibo aparece aqui.");
+    }catch(err){ console.error(err); toast("Não foi possível enviar o aviso."); b.disabled = false; }
+  };
 }
 
 function vAvisos(){

@@ -59,7 +59,7 @@ input[type=text],input[type=tel],input[type=date],select{
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getFirestore, collection, doc, setDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { CONFIG, FIREBASE } from "./config.js";
+import { CONFIG, FIREBASE, rotuloTurno } from "./config.js";
 
 const fs = getFirestore(initializeApp(FIREBASE));
 const $ = (s, r=document) => r.querySelector(s);
@@ -97,7 +97,7 @@ function mostrarForm(){
       </div>
 
       <label for="turno">Turno preferido</label>
-      <select id="turno" required>${opcoes([...CONFIG.turnos, SEM_PREF], "Escolher…")}</select>
+      <select id="turno" required><option value="">Escolher…</option>${CONFIG.turnos.map(t => `<option value="${esc(t)}">${esc(rotuloTurno(t))}</option>`).join("")}<option value="${esc(SEM_PREF)}">${esc(SEM_PREF)}</option></select>
 
       <label for="enc">Nome do encarregado de educação</label>
       <input id="enc" type="text" required minlength="3" maxlength="100" autocomplete="off">

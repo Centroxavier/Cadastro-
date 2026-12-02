@@ -122,7 +122,7 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
          setDoc, deleteDoc, writeBatch, arrayUnion, arrayRemove, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
-import { CONFIG, FIREBASE } from "./config.js";
+import { CONFIG, FIREBASE, rotuloTurno, telValido, normTel, verConta, estadoPrazo, linkWhatsApp } from "./config.js";
 
 const app = initializeApp(FIREBASE);
 const auth = getAuth(app);
@@ -137,6 +137,8 @@ const hoje = () => new Date().toISOString().slice(0,10);
 const dataPT = d => d ? d.split("-").reverse().join("/") : "";
 const CLASSES = CONFIG.classes.map(c => c.nome);
 const precoClasse = nome => CONFIG.classes.find(c => c.nome === nome)?.mensalidade ?? CONFIG.mensalidade;
+const opcoesTurno = (sel, vazio) => (vazio ? `<option value="">${vazio}</option>` : "") +
+  CONFIG.turnos.map(t => `<option value="${esc(t)}" ${t===sel?"selected":""}>${esc(rotuloTurno(t))}</option>`).join("");
 const opcoes = (arr, sel, vazio) => (vazio ? `<option value="">${vazio}</option>` : "") +
   arr.map(o => `<option ${o===sel?"selected":""}>${esc(o)}</option>`).join("");
 
@@ -144,7 +146,7 @@ const opcoes = (arr, sel, vazio) => (vazio ? `<option value="">${vazio}</option>
 let alunos = [];
 let pag = {};                       // pag[alunoId][AAAA-MM] = {valor, data}
 let pres = [];                      // pré-inscrições pendentes
-let paisL = [], pedidos = [], avisos = [];   // encarregados, pedidos de acesso, avisos
+let paisL = [], pedidos = [], avisos = [], avisosPag = [];   // encarregados, pedidos de acesso, avisos
 let selAcomp = "", subAluno = [], notasA = [], compA = [];
 let carregado = { a:false, p:false };
 let unsubs = [];
@@ -223,12 +225,16 @@ function ligar(){
     avisos = s.docs.map(d => ({ id:d.id, ...d.data() }))
              .sort((a,b) => (b.criadoEm?.toMillis?.() || 0) - (a.criadoEm?.toMillis?.() || 0));
     refresh(); }, falha));
+  unsubs.push(onSnapshot(collection(fs, "avisosPagamento"), s => {
+    avisosPag = s.docs.map(d => ({ id:d.id, ...d.data() }))
+                .sort((a,b) => (a.criadoEm?.toMillis?.() || 0) - (b.criadoEm?.toMillis?.() || 0));
+    refresh(); }, falha));
   unsubs.push(onSnapshot(collection(fs, "pagamentos"), s => {
     pag = {}; s.forEach(d => { const p = d.data(); (pag[p.alunoId] ||= {})[p.mes] = { valor:p.valor, data:p.data }; });
     carregado.p = true; refresh();
   }, falha));
 }
-function desligar(){ unsubs.forEach(u => u()); unsubs = []; alunos = []; pag = {}; pres = []; paisL = []; pedidos = []; avisos = []; limparSubAluno(); carregado = { a:false, p:false }; }
+function desligar(){ unsubs.forEach(u => u()); unsubs = []; alunos = []; pag = {}; pres = []; paisL = []; pedidos = []; avisos = []; avisosPag = []; limparSubAluno(); carregado = { a:false, p:false }; }
 function refresh(){
   if(!$("#main")) return;
   atualizarBadge();
@@ -253,7 +259,7 @@ function render(){
       <div><strong>${esc(CONFIG.centro)}</strong><span>${esc(CONFIG.slogan)} · Ano lectivo ${CONFIG.anoLectivo}</span></div>
       <button class="btn peq" data-act="sair">Sair</button>
     </header>
-    <nav class="tabs">${abas.map(([k,n]) => `<button class="${view===k?"on":""}" data-go="${k}">${n}${k==="preinscricoes" ? '<span id="badgePre"></span>' : k==="encarregados" ? '<span id="badgePais"></span>' : ""}</button>`).join("")}</nav>
+    <nav class="tabs">${abas.map(([k,n]) => `<button class="${view===k?"on":""}" data-go="${k}">${n}${k==="preinscricoes" ? '<span id="badgePre"></span>' : k==="encarregados" ? '<span id="badgePais"></span>' : k==="pagamentos" ? '<span id="badgePag"></span>' : ""}</button>`).join("")}</nav>
     <main id="main"></main>`;
   ({ painel:vPainel, alunos:vAlunos, preinscricoes:vPre, pagamentos:vPag, acomp:vAcomp, encarregados:vPais, avisos:vAvisos, definicoes:vDef })[view]();
   atualizarBadge();
@@ -279,7 +285,7 @@ function vPainel(){
     </div>
     <div class="painel2">
       <div class="caixa"><h3>Lotação dos turnos</h3>
-        ${porTurno.map(([t,n]) => `<div class="turno"><div class="l"><span>${esc(t)}</span><span>${n} / ${CONFIG.alunosPorTurno}</span></div>
+        ${porTurno.map(([t,n]) => `<div class="turno"><div class="l"><span>${esc(rotuloTurno(t))}</span><span>${n} / ${CONFIG.alunosPorTurno}</span></div>
           <div class="barra-oc"><i class="${n>CONFIG.alunosPorTurno?"cheio":""}" style="width:${Math.min(100,n/CONFIG.alunosPorTurno*100)}%"></i></div></div>`).join("")}
       </div>
       <div class="caixa"><h3>Alunos por classe</h3>
@@ -304,7 +310,7 @@ function vAlunos(){
     <div class="barra">
       <input id="q" type="text" placeholder="Procurar por nome, número ou encarregado" value="${esc(filtro.q)}">
       <select id="fClasse">${opcoes(CLASSES, filtro.classe, "Todas as classes")}</select>
-      <select id="fTurno">${opcoes(CONFIG.turnos, filtro.turno, "Todos os turnos")}</select>
+      <select id="fTurno">${opcoesTurno(filtro.turno, "Todos os turnos")}</select>
     </div>
     <div class="barra">
       <button class="btn" data-act="novo">Registar aluno</button>
@@ -325,7 +331,7 @@ function tabelaAlunos(){
   $("#corpo").innerHTML = l.length ? l.map(a => `<tr>
     <td>${esc(a.numero)}</td>
     <td><b>${esc(a.nome)}</b><br><small>${esc(a.sexo)}${a.nascimento ? " · " + idade(a.nascimento) : ""}</small></td>
-    <td>${esc(a.classe)}</td><td>${esc(a.turno)}</td>
+    <td>${esc(a.classe)}</td><td>${esc(rotuloTurno(a.turno))}</td>
     <td>${esc(a.encarregado)}<br><small>${esc(a.contacto)}</small></td>
     <td><span class="etq ${a.taxaPaga?"ok":"nao"}">${a.taxaPaga?"Paga":"Por pagar"}</span></td>
     <td class="acc">
@@ -362,9 +368,9 @@ function abrirForm(id, pre){
       <div><label for="fSexo">Sexo</label><select id="fSexo">${opcoes(["Masculino","Feminino"], v.sexo)}</select></div>
       <div><label for="fNasc">Data de nascimento</label><input id="fNasc" type="date" value="${esc(v.nascimento)}"></div>
       <div><label for="fClasseF">Classe</label><select id="fClasseF" required>${opcoes(CLASSES, v.classe, "Escolher…")}</select></div>
-      <div><label for="fTurnoF">Turno</label><select id="fTurnoF" required>${opcoes(CONFIG.turnos, v.turno, "Escolher…")}</select></div>
+      <div><label for="fTurnoF">Turno</label><select id="fTurnoF" required>${opcoesTurno(v.turno, "Escolher…")}</select></div>
       <div><label for="fEnc">Encarregado de educação</label><input id="fEnc" type="text" value="${esc(v.encarregado)}"></div>
-      <div><label for="fCont">Contacto</label><input id="fCont" type="tel" value="${esc(v.contacto)}"></div>
+      <div><label for="fCont">Contacto (obrigatório)</label><input id="fCont" type="tel" required inputmode="tel" maxlength="20" placeholder="84 000 0000" value="${esc(v.contacto)}"></div>
       <div class="full"><label for="fEnd">Bairro / endereço</label><input id="fEnd" type="text" value="${esc(v.endereco)}"></div>
       <div><label for="fMens">Mensalidade (MT)</label><input id="fMens" type="number" min="0" value="${esc(v.mensalidade)}"><small id="dicaMens" style="color:var(--muted)"></small></div>
       <div><label for="fData">Data de inscrição</label><input id="fData" type="date" value="${esc(v.dataInscricao)}"></div>
@@ -386,6 +392,7 @@ function abrirForm(id, pre){
     e.preventDefault();
     const nome = $("#fNome").value.trim(), turno = $("#fTurnoF").value, classe = $("#fClasseF").value;
     if(!nome || !turno || !classe){ toast("Preencha nome, classe e turno."); return; }
+    if(!telValido($("#fCont").value)){ toast("O contacto é obrigatório: escreva um número com 9 dígitos (ex.: 84 000 0000)."); $("#fCont").focus(); return; }
     const ocupados = alunos.filter(x => x.turno === turno && x.id !== id).length;
     if(ocupados >= CONFIG.alunosPorTurno && !confirm(`O turno “${turno}” já tem ${ocupados} alunos (limite ${CONFIG.alunosPorTurno}). Registar mesmo assim?`)) return;
     if(!a && alunos.length >= CONFIG.limiteTotal && !confirm(`O centro já tem ${alunos.length} alunos (limite ${CONFIG.limiteTotal}). Registar mesmo assim?`)) return;
@@ -423,6 +430,7 @@ async function eliminar(id){
 const linkInscricao = () => new URL("inscricao.html", location.href).href;
 function atualizarBadge(){
   const b = $("#badgePre"); if(b) b.textContent = pres.length ? " (" + pres.length + ")" : "";
+  const d = $("#badgePag"); if(d) d.textContent = avisosPag.length ? " (" + avisosPag.length + ")" : "";
   const c = $("#badgePais"); if(c) c.textContent = pedidos.length ? " (" + pedidos.length + ")" : "";
 }
 function vPre(){
@@ -446,7 +454,7 @@ function listaPre(){
         <b style="font-size:1.05rem">${esc(p.nome)}</b><small>${dt ? dt.toLocaleDateString("pt-PT") : ""}</small></div>
       <p style="margin:8px 0 12px;line-height:1.7">${esc(p.sexo)}${p.nascimento ? " · " + idade(p.nascimento) + " (" + dataPT(p.nascimento) + ")" : ""}<br>
         <b>Nível:</b> ${esc(p.classe)}${p.disciplinas?.length ? " — " + esc(p.disciplinas.join(" e ")) : ""}<br>
-        <b>Turno:</b> ${esc(p.turno)}<br>
+        <b>Turno:</b> ${esc(rotuloTurno(p.turno))}<br>
         <b>Encarregado:</b> ${esc(p.encarregado)} · ${esc(p.contacto)}<br>
         <b>Bairro:</b> ${esc(p.bairro)}</p>
       <button class="btn peq" data-act="aceitar" data-id="${p.id}">Aceitar e registar</button>
@@ -562,12 +570,12 @@ function vPais(){
 function listaPais(){
   const el = $("#listaPais"); if(!el) return;
   const ped = pedidos.map(p => `<div class="caixa" style="margin-bottom:12px">
-      <b>${esc(p.nomeEncarregado)}</b><br><small>${esc(p.email)} · ${esc(p.contacto)}</small>
+      <b>${esc(p.nomeEncarregado)}</b><br><small>${esc(verConta(p.email))} · ${esc(p.contacto)}</small>
       <p style="margin:8px 0 12px">Aluno indicado: <b>${esc(p.numeroAluno)}</b> — ${esc(p.nomeAluno)}</p>
       <button class="btn peq" data-act="aprovar" data-id="${p.id}">Aprovar</button>
       <button class="btn sec peq" data-act="recusarPedido" data-id="${p.id}">Recusar</button></div>`).join("");
   const ok = paisL.map(p => `<div class="caixa" style="margin-bottom:12px">
-      <b>${esc(p.nome)}</b><br><small>${esc(p.email)} · ${esc(p.contacto)}</small>
+      <b>${esc(p.nome)}</b><br><small>${esc(verConta(p.email))} · ${esc(p.contacto)}</small>
       <p style="margin:8px 0 12px">Educandos: ${(p.alunos || []).map(id => esc(nomeAluno(id))).join(", ") || "nenhum"}</p>
       <button class="btn sec peq" data-act="addAlunoPai" data-id="${p.id}">Adicionar aluno</button>
       <button class="btn sec peq" data-act="removerPai" data-id="${p.id}">Remover acesso</button></div>`).join("");
@@ -589,7 +597,7 @@ function escolherAluno(titulo, info, preSel, aoConfirmar){
 function aprovar(uid){
   const p = pedidos.find(x => x.id === uid); if(!p) return;
   const sug = alunos.find(a => (a.numero || "").toLowerCase() === String(p.numeroAluno || "").trim().toLowerCase());
-  escolherAluno("Aprovar acesso", `${esc(p.nomeEncarregado)} (${esc(p.email)}) indicou <b>${esc(p.numeroAluno)}</b> — ${esc(p.nomeAluno)}. Confirme o aluno antes de aprovar.`, sug?.id, id => {
+  escolherAluno("Aprovar acesso", `${esc(p.nomeEncarregado)} (${esc(verConta(p.email))}) indicou <b>${esc(p.numeroAluno)}</b> — ${esc(p.nomeAluno)}. Confirme o aluno antes de aprovar.`, sug?.id, id => {
     const a = alunos.find(x => x.id === id), b = writeBatch(fs);
     b.set(doc(fs, "pais", uid), { nome:p.nomeEncarregado, email:p.email, contacto:p.contacto || "", alunos:arrayUnion(id) }, { merge:true });
     b.set(doc(fs, "portal", id), dadosPortal(a), { merge:true });
@@ -674,9 +682,10 @@ function vPag(){
     <h2>Mensalidades</h2><p class="sub">Marque quem já pagou no mês escolhido.</p>
     <div class="barra">
       <select id="mes">${MESES.map((m,i) => `<option value="${i}" ${i===mesSel?"selected":""}>${m} ${CONFIG.anoLectivo}</option>`).join("")}</select>
-      <select id="fTurno">${opcoes(CONFIG.turnos, filtro.turno, "Todos os turnos")}</select>
+      <select id="fTurno">${opcoesTurno(filtro.turno, "Todos os turnos")}</select>
       <input id="q" type="text" placeholder="Procurar aluno" value="${esc(filtro.q)}">
     </div>
+    <div id="caixaPrazo"></div><div id="caixaAvisosPag"></div>
     <div class="resumo" id="resumoPag"></div>
     <div class="scroll"><table><thead><tr><th>Aluno</th><th>Classe / turno</th><th>Mensalidade</th><th>Estado</th><th></th></tr></thead><tbody id="corpo"></tbody></table></div>`;
   $("#mes").onchange = e => { mesSel = Number(e.target.value); listaPag(); };
@@ -689,15 +698,47 @@ function listaPag(){
   const pagos = l.filter(a => pag[a.id]?.[k]);
   const rec = pagos.reduce((s,a) => s + pag[a.id][k].valor, 0);
   const esp = l.reduce((s,a) => s + Number(a.mensalidade||0), 0);
+  const pr = estadoPrazo();
+  $("#caixaPrazo").innerHTML = pr.fase === "fora" ? "" : `<div class="caixa" style="margin-bottom:12px"><b>🔔 Lembrete:</b> ${esc(pr.texto)}
+    <br><small>Use o botão “Lembrar” em cada aluno por pagar para enviar a mensagem por WhatsApp.</small></div>`;
+  $("#caixaAvisosPag").innerHTML = avisosPag.length ? `<div class="caixa" style="margin-bottom:12px;border-left:4px solid var(--green)">
+    <h3>Pagamentos avisados pelos pais (${avisosPag.length})</h3>` + avisosPag.map(v => {
+      const ja = pag[v.alunoId]?.[v.mes];
+      return `<div style="padding:8px 0;border-top:1px solid var(--line)"><b>${esc(nomeAluno(v.alunoId))}</b> · ${MESES[Number(String(v.mes).slice(5)) - 1] || ""} ${esc(String(v.mes).slice(0, 4))} · ${mt(v.valor)}<br>
+        <small>${esc(v.metodo)}${v.referencia ? " · cód. " + esc(v.referencia) : ""}${ja ? " · já marcado como pago" : ""}</small><br>
+        <button class="btn peq" data-act="confAviso" data-id="${v.id}">${ja ? "Limpar aviso" : "Confirmar e emitir recibo"}</button>
+        <button class="btn sec peq" data-act="rejAviso" data-id="${v.id}">Rejeitar</button></div>`; }).join("") + `<small>Confirme só depois de ver o dinheiro na sua conta.</small></div>` : "";
   $("#resumoPag").innerHTML = `<span>Pagos: ${pagos.length}/${l.length}</span><span>Recebido: ${mt(rec)}</span><span>Em falta: ${mt(Math.max(esp-rec,0))}</span>`;
   $("#corpo").innerHTML = l.length ? l.map(a => {
     const p = pag[a.id]?.[k];
     return `<tr><td><b>${esc(a.nome)}</b><br><small>${esc(a.numero)}</small></td>
-      <td>${esc(a.classe)}<br><small>${esc(a.turno)}</small></td><td>${mt(a.mensalidade)}</td>
+      <td>${esc(a.classe)}<br><small>${esc(rotuloTurno(a.turno))}</small></td><td>${mt(a.mensalidade)}</td>
       <td><span class="etq ${p?"ok":"nao"}">${p ? "Pago em " + dataPT(p.data) : "Por pagar"}</span></td>
-      <td class="acc"><button class="btn ${p?"sec":""} peq" data-act="pagar" data-id="${a.id}">${p ? "Desfazer" : "Marcar como pago"}</button></td></tr>`;
+      <td class="acc"><button class="btn ${p?"sec":""} peq" data-act="pagar" data-id="${a.id}">${p ? "Desfazer" : "Marcar como pago"}</button>
+        ${!p && lemb(a) ? ` <a class="btn sec peq" target="_blank" rel="noopener" href="${lemb(a)}">Lembrar</a>` : ""}</td></tr>`;
   }).join("") : `<tr><td colspan="5" class="vazio">${aCarregar() ? "A carregar…" : "Nenhum aluno encontrado."}</td></tr>`;
 }
+function lemb(a){
+  const mes = MESES[mesSel], { de, ate } = CONFIG.pagamento;
+  return linkWhatsApp(a.contacto, `Bom dia. Lembrete do ${CONFIG.centro}: a mensalidade de ${mes} de ${a.nome} (${mt(a.mensalidade)}) deve ser paga entre o dia ${de} e o dia ${ate} de ${mes}. Pode pagar por M-Pesa, e-Mola ou conta bancária; veja os dados em ${new URL("portal.html", location.href).href} . Obrigado!`);
+}
+function registarPag(b, a, k){
+  const p = { valor:Number(a.mensalidade) || 0, data:hoje() };
+  b.set(doc(fs, "pagamentos", a.id + "_" + k), { alunoId:a.id, mes:k, valor:p.valor, data:p.data });
+  b.set(doc(fs, "alunos", a.id, "recibos", k), reciboDe(a, k, p));
+  b.set(doc(fs, "portal", a.id), dadosPortal(a), { merge:true });
+}
+function confAviso(id){
+  const v = avisosPag.find(x => x.id === id), a = v && alunos.find(x => x.id === v.alunoId);
+  const b = writeBatch(fs);
+  if(a && !pag[a.id]?.[v.mes]){
+    if(!confirm(`Confirmar que recebeu o pagamento de ${a.nome} (${MESES[Number(v.mes.slice(5)) - 1]})? Será emitido o recibo.`)) return;
+    registarPag(b, a, v.mes);
+  }
+  b.delete(doc(fs, "avisosPagamento", id));
+  b.commit().catch(erroGravar);
+}
+function rejAviso(id){ if(confirm("Rejeitar este aviso de pagamento?")) deleteDoc(doc(fs, "avisosPagamento", id)).catch(erroGravar); }
 function pagar(id){
   const k = chave(mesSel), ref = doc(fs, "pagamentos", id + "_" + k), rec = doc(fs, "alunos", id, "recibos", k);
   const b = writeBatch(fs);
@@ -791,13 +832,13 @@ function imprimirLista(){
   const l = listaFiltrada();
   imprimir(cabecalhoImp() + `<h2>Lista de alunos — ${CONFIG.anoLectivo}</h2><p>${l.length} aluno(s) · ${dataPT(hoje())}</p>
     <table><thead><tr><th>Nº</th><th>Nome</th><th>Classe</th><th>Turno</th><th>Encarregado</th><th>Contacto</th></tr></thead><tbody>
-    ${l.map(a => `<tr><td>${esc(a.numero)}</td><td>${esc(a.nome)}</td><td>${esc(a.classe)}</td><td>${esc(a.turno)}</td><td>${esc(a.encarregado)}</td><td>${esc(a.contacto)}</td></tr>`).join("")}
+    ${l.map(a => `<tr><td>${esc(a.numero)}</td><td>${esc(a.nome)}</td><td>${esc(a.classe)}</td><td>${esc(rotuloTurno(a.turno))}</td><td>${esc(a.encarregado)}</td><td>${esc(a.contacto)}</td></tr>`).join("")}
     </tbody></table>`);
 }
 function ficha(id){
   const a = alunos.find(x => x.id === id); if(!a) return;
   const linhas = [["Número",a.numero],["Nome",a.nome],["Sexo",a.sexo],["Data de nascimento",a.nascimento ? dataPT(a.nascimento) + " (" + idade(a.nascimento) + ")" : ""],
-    ["Classe",a.classe],["Turno",a.turno],["Encarregado de educação",a.encarregado],["Contacto",a.contacto],["Endereço",a.endereco],
+    ["Classe",a.classe],["Turno",rotuloTurno(a.turno)],["Encarregado de educação",a.encarregado],["Contacto",a.contacto],["Endereço",a.endereco],
     ["Mensalidade",mt(a.mensalidade)],["Taxa de inscrição",a.taxaPaga ? "Paga" : "Por pagar"],["Data de inscrição",dataPT(a.dataInscricao)],["Observações",a.obs]];
   imprimir(cabecalhoImp() + `<h2>Ficha de inscrição — ${CONFIG.anoLectivo}</h2><br>
     <table class="ficha">${linhas.map(([k,v]) => `<tr><td>${k}</td><td>${esc(v)}</td></tr>`).join("")}</table>
@@ -810,7 +851,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-act]"); if(!b) return;
   const id = b.dataset.id;
   ({ sair:() => signOut(auth), novo:() => abrirForm(), editar:() => abrirForm(id), eliminar:() => eliminar(id), ficha:() => ficha(id),
-     fechar:() => $("#dlg").close(), pagar:() => pagar(id), csv, imprimirLista, backup,
+     fechar:() => $("#dlg").close(), pagar:() => pagar(id), confAviso:() => confAviso(id), rejAviso:() => rejAviso(id), csv, imprimirLista, backup,
      aceitar:() => abrirForm(null, pres.find(x => x.id === id)), recusar:() => recusarPre(id), copiarLink,
      aprovar:() => aprovar(id), recusarPedido:() => recusarPedido(id), addAlunoPai:() => addAlunoPai(id), removerPai:() => removerPai(id),
      copiarLinkPortal, sincPortal,

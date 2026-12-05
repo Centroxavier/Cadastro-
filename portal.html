@@ -18,7 +18,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
 h1,h2,h3{font-family:Georgia,"Times New Roman",serif;line-height:1.2;margin:0}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
 
 .wrap{min-height:100vh;display:grid;place-items:center;padding:18px}
@@ -29,7 +29,7 @@ button,input,select{font:inherit;color:inherit}
 .corpo h1{font-size:1.5rem}
 .slogan{font-family:Georgia,serif;font-style:italic;color:var(--muted);margin:5px 0 18px}
 label{display:block;font-weight:600;font-size:.93rem;margin:13px 0 5px}
-input[type=text],input[type=email],input[type=password],input[type=tel],select{
+input[type=text],input[type=email],input[type=password],input[type=tel],select,textarea{
   width:100%;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:11px 12px}
 .btn{background:var(--green);color:var(--on-green);border:0;border-radius:6px;padding:11px 16px;font-weight:700;cursor:pointer}
 .btn.full{width:100%;margin-top:16px}
@@ -95,15 +95,16 @@ tr:last-child td{border-bottom:0}
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
-         sendPasswordResetEmail }
+         sendPasswordResetEmail, setPersistence, browserSessionPersistence }
   from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 import { getFirestore, collection, doc, onSnapshot, setDoc, query, where, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { CONFIG, FIREBASE, rotuloTurno, normTel, emailDeTel, ehEmailTel, verConta, estadoPrazo, icsLembrete } from "./config.js";
+import { CONFIG, FIREBASE, rotuloTurno, normTel, emailDeTel, ehEmailTel, verConta, estadoPrazo, icsLembrete, situacao } from "./config.js";
 
 const app = initializeApp(FIREBASE);
 const auth = getAuth(app);
 const fs = getFirestore(app);
+await setPersistence(auth, browserSessionPersistence).catch(() => {});   // fechar o navegador termina a sessão
 
 const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const $ = (s, r=document) => r.querySelector(s);
@@ -125,6 +126,7 @@ const erro = e => { console.error(e); toast("Não foi possível ler os dados. Te
 let user = null, pai = null, pedido = null, carregado = { pai:false, ped:false };
 let subsBase = [], subsPortal = [], subsAluno = [];
 let modo = "", alunoSel = "", aba = "resumo";
+let msgs = [], rascunho = "", prontoRec = false, fechadoPorInactividade = false;
 let info = null, notas = [], comp = [], recibos = [], avisos = [], avisosPag = [], presencas = [];
 const hojeL = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); };
 
@@ -132,7 +134,7 @@ function pararTudo(){
   [...subsBase, ...subsPortal, ...subsAluno].forEach(f => f());
   subsBase = []; subsPortal = []; subsAluno = [];
   pai = null; pedido = null; carregado = { pai:false, ped:false }; modo = ""; alunoSel = "";
-  info = null; notas = []; comp = []; recibos = []; avisos = []; avisosPag = []; presencas = [];
+  info = null; notas = []; comp = []; recibos = []; avisos = []; avisosPag = []; presencas = []; msgs = []; rascunho = ""; prontoRec = false;
 }
 
 /* ---------- Entrada ---------- */
@@ -198,7 +200,8 @@ function mostrarLogin(criar){
 
 onAuthStateChanged(auth, u => {
   user = u; pararTudo();
-  if(!u) return mostrarLogin(false);
+  if(!u){ mostrarLogin(false); if(fechadoPorInactividade){ fechadoPorInactividade = false; $("#erroLogin").textContent = "Sessão fechada por inactividade. Entre de novo."; } return; }
+  if(verInactividade()) return;
   cartao(`<p class="sub">A carregar…</p>`);
   subsBase.push(onSnapshot(doc(fs, "pais", u.uid), s => { pai = s.exists() ? s.data() : null; carregado.pai = true; atualizar(); }, erro));
   subsBase.push(onSnapshot(doc(fs, "pedidosAcesso", u.uid), s => { pedido = s.exists() ? s.data() : null; carregado.ped = true; atualizar(); }, erro));
@@ -273,11 +276,15 @@ function entrarPortal(){
               .sort((a,b) => (b.criadoEm?.toMillis?.() || 0) - (a.criadoEm?.toMillis?.() || 0));
     conteudo();
   }, erro));
+  subsPortal.push(onSnapshot(query(collection(fs, "mensagens"), where("uid", "==", user.uid)), s => {
+    msgs = s.docs.map(d => ({ id:d.id, ...d.data() })).sort((a,b) => (b.criadoEm?.toMillis?.() || Date.now()) - (a.criadoEm?.toMillis?.() || Date.now()));
+    if(aba === "sugestoes") conteudo();
+  }, e => console.error(e)));
   ligarAluno();
 }
 function ligarAluno(){
   subsAluno.forEach(f => f()); subsAluno = [];
-  info = null; notas = []; comp = []; recibos = []; avisosPag = []; presencas = [];
+  info = null; notas = []; comp = []; recibos = []; avisosPag = []; presencas = []; prontoRec = false;
   if(!alunoSel){ conteudo(); return; }
   subsAluno.push(onSnapshot(doc(fs, "portal", alunoSel), s => { info = s.exists() ? s.data() : null; conteudo(); }, erro));
   subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "notas"), s => {
@@ -289,10 +296,10 @@ function ligarAluno(){
   subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "comportamento"), s => {
     comp = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
   subsAluno.push(onSnapshot(collection(fs, "alunos", alunoSel, "recibos"), s => {
-    recibos = s.docs.map(d => ({ id:d.id, ...d.data() })); conteudo(); }, erro));
+    recibos = s.docs.map(d => ({ id:d.id, ...d.data() })); prontoRec = true; conteudo(); }, erro));
 }
 function desenhar(){
-  const abas = [["resumo","Resumo"],["notas","Notas"],["comportamento","Comportamento"],["presencas","Presenças"],["mensalidades","Mensalidades"],["pagar","Pagar"],["avisos","Avisos"]];
+  const abas = [["resumo","Resumo"],["notas","Notas"],["comportamento","Comportamento"],["presencas","Presenças"],["mensalidades","Mensalidades"],["pagar","Pagar"],["avisos","Avisos"],["sugestoes","Sugestões"]];
   const ids = pai?.alunos || [];
   $("#app").innerHTML = `
     <header class="top">
@@ -313,9 +320,9 @@ function desenhar(){
 function conteudo(){
   const el = $("#conteudo"); if(!el) return;
   if(!(pai?.alunos || []).length){ el.innerHTML = `<div class="caixa vazio">Ainda não tem nenhum educando associado. Contacte o centro.</div>`; return; }
-  el.innerHTML = ({ resumo:vResumo, notas:vNotas, comportamento:vComp, presencas:vPresencas, mensalidades:vMens, pagar:vPagar, avisos:vAvisos })[aba]();
+  el.innerHTML = ({ resumo:vResumo, notas:vNotas, comportamento:vComp, presencas:vPresencas, mensalidades:vMens, pagar:vPagar, avisos:vAvisos, sugestoes:vSug })[aba]();
   document.querySelectorAll("[data-recibo]").forEach(b => b.onclick = () => imprimirRecibo(b.dataset.recibo));
-  ligarPagar();
+  ligarPagar(); ligarSug();
 }
 const semDados = () => `<div class="caixa vazio">Os dados do aluno ainda não estão disponíveis. Contacte o centro.</div>`;
 const porDataDesc = (x, y) => (y.data || "").localeCompare(x.data || "");
@@ -346,6 +353,7 @@ function vResumo(){
     ${(() => { const p = presencas.find(x => x.data === hojeL());
       return `<div class="caixa"><h3>Presença de hoje</h3>${p ? `<span class="etq ${p.estado === "presente" ? "ok" : "nao"}">${p.estado === "presente" ? "Presente" : "Faltou"}</span>`
         : `<small>Ainda sem chamada hoje.</small>`}</div>`; })()}
+    ${caixaSit()}
     ${caixaPrazo()}
     ${ultComp ? `<div class="caixa"><h3>Último registo de comportamento</h3>
       <span class="etq ${ultComp.tipo === "Elogio" ? "ok" : "nao"}">${esc(ultComp.tipo)}</span> <small>${dataPT(ultComp.data)}</small>
@@ -379,18 +387,69 @@ function vComp(){
       : `<div class="caixa vazio">Ainda não há registos.</div>`);
 }
 
+const sitAluno = () => situacao(info.inicio, recibos.map(r => r.mes));
+function caixaSit(){
+  if(!info || !prontoRec) return "";
+  const s = sitAluno(), cor = s.n ? "var(--red)" : "var(--green)";
+  return `<div class="caixa" style="border-left:5px solid ${cor}"><h3>Situação financeira</h3>
+    <p style="margin:0" class="${s.n ? "neg" : ""}">${esc(s.texto)}</p>${s.n ? `<small>Total em dívida: ${mt(s.n * info.mensalidade)}</small>` : ""}</div>`;
+}
 function vMens(){
-  if(!info) return semDados();
-  const linhas = MESES.map((m, i) => {
-    const k = info.ano + "-" + String(i + 1).padStart(2, "0"), r = recibos.find(x => x.mes === k);
-    return `<tr><td><b>${m}</b></td>
-      <td>${r ? `<span class="etq ok">Paga em ${dataPT(r.data)}</span>` : `<span class="etq nao">Por pagar</span>`}</td>
-      <td>${mt(r ? r.valor : info.mensalidade)}</td>
-      <td>${r ? `<button class="btn sec peq" data-recibo="${k}">Ver recibo</button>` : ""}</td></tr>`;
+  if(!info || !prontoRec) return semDados();
+  const linhas = sitAluno().meses.map(x => {
+    const r = recibos.find(y => y.mes === x.k);
+    const etq = r ? `<span class="etq ok">Paga em ${dataPT(r.data)}</span>` : x.estado === "divida" ? `<span class="etq nao neg">Não paga</span>`
+      : x.estado === "aberto" ? `<span class="etq nao">Prazo aberto</span>` : x.estado === "isento" ? "<small>Antes da inscrição</small>" : "<small>Por vencer</small>";
+    return `<tr><td><b>${x.nome}</b></td><td>${etq}</td><td>${x.estado === "isento" ? "—" : mt(r ? r.valor : info.mensalidade)}</td>
+      <td>${r ? `<button class="btn sec peq" data-recibo="${x.k}">Ver recibo</button>` : ""}</td></tr>`;
   }).join("");
   return `<h2>Mensalidades ${info.ano}</h2><p class="sub">Quando o centro regista um pagamento, o recibo aparece aqui automaticamente.</p>
-    <div class="scroll"><table><thead><tr><th>Mês</th><th>Estado</th><th>Valor</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+    ${caixaSit()}<div class="scroll"><table><thead><tr><th>Mês</th><th>Estado</th><th>Valor</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
 }
+
+const ESTADOS = { novo:"Enviado", anotado:"Anotado", resolvido:"Resolvido" };
+function vSug(){
+  return `<h2>Sugestões e reclamações</h2><p class="sub">A sua mensagem vai directamente para o centro.</p>
+    <form id="fSug" class="caixa"><label for="sgTipo">Tipo</label><select id="sgTipo"><option>Sugestão</option><option>Reclamação</option><option>Pedido</option></select>
+      <label for="sgTxt">Mensagem</label><textarea id="sgTxt" rows="4" required maxlength="1000">${esc(rascunho)}</textarea>
+      <button class="btn full" id="sgBtn">Enviar</button></form>` +
+    msgs.map(m => `<div class="caixa"><span class="etq ${m.estado === "resolvido" ? "ok" : "nao"}">${esc(ESTADOS[m.estado] || m.estado)}</span> <b>${esc(m.tipo)}</b>
+      <p style="margin:8px 0 0;white-space:pre-wrap">${esc(m.texto)}</p>${m.resposta ? `<p style="margin:8px 0 0"><b>Resposta do centro:</b> ${esc(m.resposta)}</p>` : ""}</div>`).join("");
+}
+function ligarSug(){
+  const f = $("#fSug"); if(!f) return;
+  $("#sgTxt").oninput = e => { rascunho = e.target.value; };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const texto = $("#sgTxt").value.trim(); if(!texto || !info) return;
+    $("#sgBtn").disabled = true;
+    const tipo = $("#sgTipo").value;
+    try{
+      rascunho = "";
+      await setDoc(doc(collection(fs, "mensagens")), { uid:user.uid, alunoId:alunoSel, nomeEncarregado:pai.nome || "", tipo, texto, estado:"novo", resposta:"", criadoEm:serverTimestamp() });
+      toast("Mensagem enviada ao centro."); conteudo();
+    }catch(err){ console.error(err); rascunho = texto; toast("Não foi possível enviar. Tente de novo."); conteudo(); }
+  };
+}
+
+/* ---------- Saída por inactividade ---------- */
+const LIMITE = CONFIG.inactividadeMin * 60000;
+const lerUlt = () => { try{ return Number(sessionStorage.getItem("cx_ult")) || 0; }catch(e){ return 0; } };
+let ultimo = lerUlt() || Date.now(), avisado = false;
+function verInactividade(){
+  if(!auth.currentUser) return false;
+  const parado = Date.now() - ultimo;
+  if(parado >= LIMITE){ fechadoPorInactividade = true; $("#printArea").innerHTML = ""; signOut(auth); return true; }
+  if(parado >= LIMITE - 60000 && !avisado){ avisado = true; toast("A sessão vai fechar dentro de 1 minuto. Toque no ecrã para continuar."); }
+  return false;
+}
+function actividade(){
+  if(verInactividade()) return;
+  ultimo = Date.now(); avisado = false; try{ sessionStorage.setItem("cx_ult", ultimo); }catch(e){}
+}
+["pointerdown","keydown","scroll","touchstart"].forEach(n => addEventListener(n, actividade, { passive:true, capture:true }));
+document.addEventListener("visibilitychange", () => { if(!document.hidden) verInactividade(); });
+setInterval(verInactividade, 5000);
 
 function vPresencas(){
   const l = [...presencas].sort((a, b) => b.data.localeCompare(a.data));
@@ -419,13 +478,13 @@ function caixaPrazo(){
 
 const metodosOk = () => Object.entries(CONFIG.pagar || {});
 function mesesPorPagar(){
-  return MESES.map((m, i) => ({ i, k:info.ano + "-" + String(i + 1).padStart(2, "0"), m })).filter(x => !recibos.some(r => r.mes === x.k));
+  return sitAluno().meses.filter(x => x.estado !== "pago" && x.estado !== "isento").map(x => ({ i:x.i, k:x.k, m:x.nome }));
 }
 function vPagar(){
   if(!info) return semDados();
   const p = estadoPrazo(), abertos = mesesPorPagar();
   const alvo = p.mes ?? 0;
-  const pre = abertos.find(x => x.i >= alvo) || abertos[0];
+  const pre = (prontoRec && sitAluno().dividas[0]) || abertos.find(x => x.i >= alvo) || abertos[0];
   const enviados = [...avisosPag].sort((x, y) => (y.criadoEm?.toMillis?.() || 0) - (x.criadoEm?.toMillis?.() || 0));
   const cartaoM = ([id, m]) => {
     if(m.ussd) return `<div class="metodo"><b>${esc(m.nome)}</b>
@@ -440,6 +499,7 @@ function vPagar(){
   };
   return `<h2>Pagar mensalidade</h2>
     <p class="sub">${esc(info.nome)} · ${mt(info.mensalidade)} por mês · prazo: dia ${CONFIG.pagamento.de} a ${CONFIG.pagamento.ate}.</p>
+    ${caixaSit()}
     ${p.fase !== "fora" ? `<div class="caixa" style="border-left:4px solid var(--green)"><b>🔔</b> ${esc(p.texto)}
       <div style="margin-top:10px"><button class="btn sec peq" type="button" data-lembrar="1">Lembrar-me no telemóvel (calendário)</button></div></div>` : ""}
     <h3 style="margin:16px 0 8px">1. Escolha como pagar</h3>
@@ -494,7 +554,7 @@ function imprimirRecibo(k){
   const r = recibos.find(x => x.mes === k); if(!r || !info) return;
   const [ano, mes] = k.split("-");
   const linhas = [["Aluno", r.aluno || info.nome], ["Número do aluno", info.numero], ["Classe", r.classe || info.classe],
-    ["Referente a", MESES[Number(mes) - 1] + " de " + ano], ["Valor pago", mt(r.valor)], ["Data do pagamento", dataPT(r.data)]];
+    ["Referente a", MESES[Number(mes) - 1] + " de " + ano], ["Valor pago", mt(r.valor)], ...(r.transporte ? [["Inclui transporte", mt(r.transporte)]] : []), ["Data do pagamento", dataPT(r.data)]];
   $("#printArea").innerHTML = `
     <h1>${esc(CONFIG.centro)}</h1>
     <div class="sl">${esc(CONFIG.slogan)}${CONFIG.local ? " · " + esc(CONFIG.local) : ""}${CONFIG.contacto ? " · " + esc(CONFIG.contacto) : ""}</div>

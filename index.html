@@ -122,7 +122,7 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
          setDoc, deleteDoc, writeBatch, query, where, arrayUnion, arrayRemove, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
-import { CONFIG, FIREBASE, rotuloTurno, telValido, normTel, verConta, estadoPrazo, linkWhatsApp } from "./config.js";
+import { CONFIG, FIREBASE, rotuloTurno, telValido, normTel, verConta, estadoPrazo, linkWhatsApp, situacao } from "./config.js";
 
 const app = initializeApp(FIREBASE);
 const auth = getAuth(app);
@@ -147,6 +147,7 @@ let alunos = [];
 let pag = {};                       // pag[alunoId][AAAA-MM] = {valor, data}
 let pres = [];                      // pré-inscrições pendentes
 let paisL = [], pedidos = [], avisos = [], avisosPag = [];   // encarregados, pedidos de acesso, avisos
+let msgs = [], filtroSit = "todos", filtroMsg = "abertos", comBonus = false;
 let selAcomp = "", subAluno = [], notasA = [], compA = [];
 const hojeL = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); };
 let presData = hojeL(), presTurno = CONFIG.turnos[0], presDocs = {}, presEdit = {}, unsubPres = null;
@@ -231,12 +232,16 @@ function ligar(){
     avisosPag = s.docs.map(d => ({ id:d.id, ...d.data() }))
                 .sort((a,b) => (a.criadoEm?.toMillis?.() || 0) - (b.criadoEm?.toMillis?.() || 0));
     refresh(); }, falha));
+  unsubs.push(onSnapshot(collection(fs, "mensagens"), s => {
+    msgs = s.docs.map(d => ({ id:d.id, ...d.data() }))
+            .sort((a,b) => (b.criadoEm?.toMillis?.() || 0) - (a.criadoEm?.toMillis?.() || 0));
+    refresh(); }, e => { console.error(e); toast("Sugestões: falta acrescentar as regras da base de dados."); }));
   unsubs.push(onSnapshot(collection(fs, "pagamentos"), s => {
-    pag = {}; s.forEach(d => { const p = d.data(); (pag[p.alunoId] ||= {})[p.mes] = { valor:p.valor, data:p.data }; });
+    pag = {}; s.forEach(d => { const p = d.data(); (pag[p.alunoId] ||= {})[p.mes] = { valor:p.valor, data:p.data, transporte:p.transporte || 0 }; });
     carregado.p = true; refresh();
   }, falha));
 }
-function desligar(){ unsubs.forEach(u => u()); unsubs = []; alunos = []; pag = {}; pres = []; paisL = []; pedidos = []; avisos = []; avisosPag = []; limparSubAluno(); if(unsubPres){ unsubPres(); unsubPres = null; } carregado = { a:false, p:false }; }
+function desligar(){ unsubs.forEach(u => u()); unsubs = []; alunos = []; pag = {}; pres = []; paisL = []; pedidos = []; avisos = []; avisosPag = []; msgs = []; limparSubAluno(); if(unsubPres){ unsubPres(); unsubPres = null; } carregado = { a:false, p:false }; }
 function refresh(){
   if(!$("#main")) return;
   atualizarBadge();
@@ -245,6 +250,9 @@ function refresh(){
   else if(view === "encarregados") listaPais();
   else if(view === "avisos") listaAvisos();
   else if(view === "presencas") listaPres();
+  else if(view === "situacao") listaSit();
+  else if(view === "potes") listaPotes();
+  else if(view === "mensagens") listaMsgs();
 }
 
 onAuthStateChanged(auth, u => {
@@ -257,15 +265,15 @@ onAuthStateChanged(auth, u => {
 function render(){
   if(view !== "acomp") limparSubAluno();
   if(view !== "presencas" && unsubPres){ unsubPres(); unsubPres = null; }
-  const abas = [["painel","Painel"],["alunos","Alunos"],["preinscricoes","Pré-inscrições"],["presencas","Presenças"],["pagamentos","Mensalidades"],["acomp","Acompanhamento"],["encarregados","Encarregados"],["avisos","Avisos"],["definicoes","Definições"]];
+  const abas = [["painel","Painel"],["alunos","Alunos"],["preinscricoes","Pré-inscrições"],["presencas","Presenças"],["pagamentos","Mensalidades"],["situacao","Situação financeira"],["potes","Potes"],["mensagens","Sugestões"],["acomp","Acompanhamento"],["encarregados","Encarregados"],["avisos","Avisos"],["definicoes","Definições"]];
   $("#app").innerHTML = `
     <header class="top">
       <div><strong>${esc(CONFIG.centro)}</strong><span>${esc(CONFIG.slogan)} · Ano lectivo ${CONFIG.anoLectivo}</span></div>
       <button class="btn peq" data-act="sair">Sair</button>
     </header>
-    <nav class="tabs">${abas.map(([k,n]) => `<button class="${view===k?"on":""}" data-go="${k}">${n}${k==="preinscricoes" ? '<span id="badgePre"></span>' : k==="encarregados" ? '<span id="badgePais"></span>' : k==="pagamentos" ? '<span id="badgePag"></span>' : ""}</button>`).join("")}</nav>
+    <nav class="tabs">${abas.map(([k,n]) => `<button class="${view===k?"on":""}" data-go="${k}">${n}${k==="preinscricoes" ? '<span id="badgePre"></span>' : k==="encarregados" ? '<span id="badgePais"></span>' : k==="pagamentos" ? '<span id="badgePag"></span>' : k==="mensagens" ? '<span id="badgeMsg"></span>' : ""}</button>`).join("")}</nav>
     <main id="main"></main>`;
-  ({ painel:vPainel, alunos:vAlunos, preinscricoes:vPre, presencas:vPres, pagamentos:vPag, acomp:vAcomp, encarregados:vPais, avisos:vAvisos, definicoes:vDef })[view]();
+  ({ painel:vPainel, alunos:vAlunos, preinscricoes:vPre, presencas:vPres, pagamentos:vPag, situacao:vSit, potes:vPotes, mensagens:vMsgs, acomp:vAcomp, encarregados:vPais, avisos:vAvisos, definicoes:vDef })[view]();
   atualizarBadge();
 }
 const aCarregar = () => !(carregado.a && carregado.p);
@@ -376,7 +384,9 @@ function abrirForm(id, pre){
       <div><label for="fEnc">Encarregado de educação</label><input id="fEnc" type="text" value="${esc(v.encarregado)}"></div>
       <div><label for="fCont">Contacto (obrigatório)</label><input id="fCont" type="tel" required inputmode="tel" maxlength="20" placeholder="84 000 0000" value="${esc(v.contacto)}"></div>
       <div class="full"><label for="fEnd">Bairro / endereço</label><input id="fEnd" type="text" value="${esc(v.endereco)}"></div>
-      <div><label for="fMens">Mensalidade (MT)</label><input id="fMens" type="number" min="0" value="${esc(v.mensalidade)}"><small id="dicaMens" style="color:var(--muted)"></small></div>
+      <div><label for="fMens">Mensalidade (MT)</label><input id="fMens" type="number" min="0" value="${esc(v.mensalidade === "" ? "" : v.mensalidade - (v.transporte || 0))}"><small id="dicaMens" style="color:var(--muted)"></small></div>
+      <div id="boxDist" hidden><label for="fDist">Distância até à casa (km)</label><input id="fDist" type="number" min="0" step="0.1" value="${esc(v.distancia || "")}"></div>
+      <div id="boxTrans" hidden><label for="fTrans">Taxa de transporte (MT/mês, 0 se não houver)</label><input id="fTrans" type="number" min="0" value="${esc(v.transporte || 0)}"></div>
       <div><label for="fData">Data de inscrição</label><input id="fData" type="date" value="${esc(v.dataInscricao)}"></div>
       <div class="full chk"><input id="fTaxa" type="checkbox" ${v.taxaPaga?"checked":""}><label for="fTaxa" style="margin:0">Taxa de inscrição paga (${mt(CONFIG.taxaInscricao)})</label></div>
       <div class="full"><label for="fObs">Observações</label><textarea id="fObs">${esc(v.obs)}</textarea></div>
@@ -385,7 +395,9 @@ function abrirForm(id, pre){
   </form>`;
   d.showModal();
   const sugerir = mudou => {
-    const c = $("#fClasseF").value;
+    const c = $("#fClasseF").value, dom = c === CONFIG.classeDomicilio;
+    $("#boxDist").hidden = $("#boxTrans").hidden = !dom;
+    if(dom && mudou) $("#fTurnoF").value = "Domicílio";
     if(!c){ $("#dicaMens").textContent = ""; return; }
     if(mudou || $("#fMens").value === "") $("#fMens").value = precoClasse(c);
     $("#dicaMens").textContent = "Preço da classe: " + mt(precoClasse(c)) + " (pode alterar)";
@@ -402,7 +414,9 @@ function abrirForm(id, pre){
     if(!a && alunos.length >= CONFIG.limiteTotal && !confirm(`O centro já tem ${alunos.length} alunos (limite ${CONFIG.limiteTotal}). Registar mesmo assim?`)) return;
     const dados = { nome, sexo:$("#fSexo").value, nascimento:$("#fNasc").value, classe, turno,
       encarregado:$("#fEnc").value.trim(), contacto:$("#fCont").value.trim(), endereco:$("#fEnd").value.trim(),
-      mensalidade:Number($("#fMens").value)||0, taxaPaga:$("#fTaxa").checked, dataInscricao:$("#fData").value, obs:$("#fObs").value.trim() };
+      mensalidade:(Number($("#fMens").value)||0) + (classe === CONFIG.classeDomicilio ? Number($("#fTrans").value)||0 : 0),
+      transporte:classe === CONFIG.classeDomicilio ? Number($("#fTrans").value)||0 : 0,
+      distancia:classe === CONFIG.classeDomicilio ? Number($("#fDist").value)||0 : 0, taxaPaga:$("#fTaxa").checked, dataInscricao:$("#fData").value, obs:$("#fObs").value.trim() };
     const ref = a ? doc(fs, "alunos", a.id) : doc(collection(fs, "alunos"));
     if(!a) dados.numero = proximoNumero();
     const dp = dadosPortal({ ...dados, numero:dados.numero || a?.numero });
@@ -435,6 +449,7 @@ const linkInscricao = () => new URL("inscricao.html", location.href).href;
 function atualizarBadge(){
   const b = $("#badgePre"); if(b) b.textContent = pres.length ? " (" + pres.length + ")" : "";
   const d = $("#badgePag"); if(d) d.textContent = avisosPag.length ? " (" + avisosPag.length + ")" : "";
+  const m = $("#badgeMsg"), nm = msgs.filter(x => x.estado === "novo").length; if(m) m.textContent = nm ? " (" + nm + ")" : "";
   const c = $("#badgePais"); if(c) c.textContent = pedidos.length ? " (" + pedidos.length + ")" : "";
 }
 function vPre(){
@@ -480,8 +495,8 @@ function copiarLink(){
 const linkPortal = () => new URL("portal.html", location.href).href;
 const erroLer = e => { console.error(e); toast("Não foi possível ler os dados."); };
 const dadosPortal = a => ({ nome:a.nome || "", numero:a.numero || "", classe:a.classe || "", turno:a.turno || "",
-                            mensalidade:Number(a.mensalidade) || 0, ano:CONFIG.anoLectivo });
-const reciboDe = (a, k, p) => ({ mes:k, valor:p.valor, data:p.data, numero:"REC-" + a.numero + "-" + k.slice(5), aluno:a.nome, classe:a.classe });
+                            mensalidade:Number(a.mensalidade) || 0, transporte:Number(a.transporte) || 0, inicio:a.dataInscricao || "", ano:CONFIG.anoLectivo });
+const reciboDe = (a, k, p) => ({ mes:k, valor:p.valor, transporte:p.transporte || 0, data:p.data, numero:"REC-" + a.numero + "-" + k.slice(5), aluno:a.nome, classe:a.classe });
 const nomeAluno = id => alunos.find(a => a.id === id)?.nome || "(aluno removido)";
 const porData = (x, y) => (y.data || "").localeCompare(x.data || "");
 
@@ -786,8 +801,8 @@ function lemb(a){
   return linkWhatsApp(a.contacto, `Bom dia. Lembrete do ${CONFIG.centro}: a mensalidade de ${mes} de ${a.nome} (${mt(a.mensalidade)}) deve ser paga entre o dia ${de} e o dia ${ate} de ${mes}. Pode pagar por M-Pesa, e-Mola ou conta bancária; veja os dados em ${new URL("portal.html", location.href).href} . Obrigado!`);
 }
 function registarPag(b, a, k){
-  const p = { valor:Number(a.mensalidade) || 0, data:hoje() };
-  b.set(doc(fs, "pagamentos", a.id + "_" + k), { alunoId:a.id, mes:k, valor:p.valor, data:p.data });
+  const p = { valor:Number(a.mensalidade) || 0, transporte:Number(a.transporte) || 0, data:hoje() };
+  b.set(doc(fs, "pagamentos", a.id + "_" + k), { alunoId:a.id, mes:k, ...p });
   b.set(doc(fs, "alunos", a.id, "recibos", k), reciboDe(a, k, p));
   b.set(doc(fs, "portal", a.id), dadosPortal(a), { merge:true });
 }
@@ -806,13 +821,108 @@ function pagar(id){
   const k = chave(mesSel), ref = doc(fs, "pagamentos", id + "_" + k), rec = doc(fs, "alunos", id, "recibos", k);
   const b = writeBatch(fs);
   if(pag[id]?.[k]){ b.delete(ref); b.delete(rec); }
-  else {
-    const a = alunos.find(x => x.id === id), p = { valor:Number(a.mensalidade) || 0, data:hoje() };
-    b.set(ref, { alunoId:id, mes:k, valor:p.valor, data:p.data });
-    b.set(rec, reciboDe(a, k, p));                       // recibo automático no portal do encarregado
-    b.set(doc(fs, "portal", id), dadosPortal(a), { merge:true });
-  }
+  else registarPag(b, alunos.find(x => x.id === id), k);   // recibo automático no portal do encarregado
   b.commit().catch(erroGravar);
+}
+
+/* ---------- Situação financeira ---------- */
+const sitDe = a => situacao(a.dataInscricao, Object.keys(pag[a.id] || {}));
+function linhasSit(){
+  const q = filtro.q.toLowerCase();
+  return alunos.map(a => ({ a, s:sitDe(a) }))
+    .filter(x => (!q || ((x.a.nome||"")+" "+(x.a.numero||"")).toLowerCase().includes(q)) &&
+      (filtroSit === "todos" || (filtroSit === "semdivida" && x.s.n === 0) || (filtroSit === "divida" && x.s.n > 0) || (filtroSit === "varios" && x.s.n >= 2)))
+    .sort((x,y) => y.s.n - x.s.n || (x.a.nome||"").localeCompare(y.a.nome||"","pt"));
+}
+function vSit(){
+  $("#main").innerHTML = `<h2>Situação financeira</h2><p class="sub">Calculada automaticamente. Um mês passa a dívida depois do dia ${CONFIG.pagamento.ate}.</p>
+    <div class="barra"><input id="q" type="text" placeholder="Procurar aluno" value="${esc(filtro.q)}">
+      <select id="fSit">${[["todos","Todos os alunos"],["semdivida","Sem dívidas"],["divida","Com dívidas"],["varios","2 ou mais meses em falta"]].map(([v,n]) => `<option value="${v}" ${v===filtroSit?"selected":""}>${n}</option>`).join("")}</select>
+      <button class="btn sec" data-act="imprimirSit">Imprimir lista</button></div>
+    <div class="resumo" id="resumoSit"></div>
+    <div class="scroll"><table><thead><tr><th>Aluno</th><th>Classe</th><th>Situação</th><th>Total em dívida</th><th></th></tr></thead><tbody id="corpo"></tbody></table></div>`;
+  $("#q").oninput = e => { filtro.q = e.target.value; listaSit(); };
+  $("#fSit").onchange = e => { filtroSit = e.target.value; listaSit(); };
+  listaSit();
+}
+function listaSit(){
+  if(!$("#resumoSit")) return;
+  if(aCarregar()){ $("#corpo").innerHTML = `<tr><td colspan="5" class="vazio">A carregar…</td></tr>`; return; }
+  const l = linhasSit(), todos = alunos.map(sitDe);
+  $("#resumoSit").innerHTML = `<span>Sem dívidas: ${todos.filter(s => !s.n).length}</span><span>Com dívidas: ${todos.filter(s => s.n).length}</span>
+    <span>2 ou mais meses: ${todos.filter(s => s.n >= 2).length}</span><span>Total em dívida: ${mt(alunos.reduce((t,a) => t + sitDe(a).n * Number(a.mensalidade||0), 0))}</span>`;
+  $("#corpo").innerHTML = l.length ? l.map(({a,s}) => {
+    const wa = s.n ? linkWhatsApp(a.contacto, `Bom dia. ${CONFIG.centro}: situação de ${a.nome}. ${s.texto}. Total: ${mt(s.n * a.mensalidade)}. Agradecemos a regularização.`) : "";
+    return `<tr><td><b>${esc(a.nome)}</b><br><small>${esc(a.numero)}</small></td><td>${esc(a.classe)}</td>
+      <td><span class="etq ${s.n ? "nao" : "ok"}" ${s.n >= 2 ? 'style="background:var(--red);color:#fff"' : ""}>${s.n ? (s.n === 1 ? "Não pago" : s.n + " meses em falta") : "Sem dívidas"}</span><br><small>${esc(s.texto)}</small></td>
+      <td>${mt(s.n * Number(a.mensalidade||0))}</td><td class="acc">${wa ? `<a class="btn sec peq" target="_blank" rel="noopener" href="${wa}">Avisar pai</a>` : ""}</td></tr>`;
+  }).join("") : `<tr><td colspan="5" class="vazio">Nenhum aluno nesta lista.</td></tr>`;
+}
+function imprimirSit(){
+  imprimir(cabecalhoImp() + `<h2>Situação financeira — ${CONFIG.anoLectivo}</h2><p>${dataPT(hoje())}</p>
+    <table><thead><tr><th>Nº</th><th>Nome</th><th>Classe</th><th>Situação</th><th>Dívida</th></tr></thead><tbody>
+    ${linhasSit().map(({a,s}) => `<tr><td>${esc(a.numero)}</td><td>${esc(a.nome)}</td><td>${esc(a.classe)}</td><td>${esc(s.texto)}</td><td>${mt(s.n * Number(a.mensalidade||0))}</td></tr>`).join("")}</tbody></table>`);
+}
+
+/* ---------- Potes ---------- */
+function vPotes(){
+  $("#main").innerHTML = `<h2>Potes</h2><p class="sub">Divisão do dinheiro das mensalidades do mês escolhido (mês a que o pagamento se refere).</p>
+    <div class="barra"><select id="mes">${MESES.map((m,i) => `<option value="${i}" ${i===mesSel?"selected":""}>${m} ${CONFIG.anoLectivo}</option>`).join("")}</select>
+      <label class="chk"><input id="bonus" type="checkbox" style="flex:none" ${comBonus?"checked":""}> O funcionário cumpriu o bónus</label></div>
+    <div id="potes"></div>`;
+  $("#mes").onchange = e => { mesSel = Number(e.target.value); listaPotes(); };
+  $("#bonus").onchange = e => { comBonus = e.target.checked; listaPotes(); };
+  listaPotes();
+}
+function calcPotes(k){
+  const P = CONFIG.potes; let total = 0, turno = 0, transporte = 0;
+  alunos.forEach(a => { const p = pag[a.id]?.[k]; if(!p) return;
+    const v = p.valor - (p.transporte || 0); total += v; transporte += p.transporte || 0;
+    if(P.turnosFuncionario.includes(a.turno)) turno += v; });
+  const tu = Math.round(total * P.tu / 100), centro = Math.round(total * P.centro / 100);
+  const func = Math.round(turno * (comBonus ? P.funcionarioBonus : P.funcionario) / 100);
+  return { total, turno, transporte, tu, centro, func, reserva:total - tu - centro - func };
+}
+function listaPotes(){
+  const el = $("#potes"); if(!el) return;
+  const r = calcPotes(chave(mesSel)), P = CONFIG.potes, pc = v => r.total ? (Math.round(v / r.total * 1000) / 10).toString().replace(".", ",") + "%" : "0%";
+  el.innerHTML = `<div class="cartoes"><div class="cartao"><b>${mt(r.total)}</b><small>mensalidades recebidas de ${MESES[mesSel]}</small></div>
+      <div class="cartao"><b>${mt(r.turno)}</b><small>geradas por: ${esc(P.turnosFuncionario.join(" e "))}</small></div>
+      <div class="cartao"><b>${mt(r.transporte)}</b><small>taxas de transporte (fora dos potes)</small></div></div>
+    <div class="caixa">${[["Pote Tu", r.tu, P.tu + "% do total"], ["Pote Centro", r.centro, P.centro + "% do total"],
+      ["Pote Funcionário", r.func, (comBonus ? P.funcionarioBonus : P.funcionario) + "% do turno do funcionário"], ["Pote Reserva", r.reserva, "o que sobra"]]
+      .map(([n,v,d]) => `<div class="turno"><div class="l"><span>${n} <small>(${d})</small></span><span>${mt(v)} · ${pc(v)}</span></div>
+        <div class="barra-oc"><i style="width:${r.total ? Math.max(0, v / r.total * 100) : 0}%"></i></div></div>`).join("")}</div>`;
+}
+
+/* ---------- Sugestões, reclamações e pedidos ---------- */
+const ESTADOS = { novo:"Novo", anotado:"Anotado", resolvido:"Resolvido" };
+function vMsgs(){
+  $("#main").innerHTML = `<h2>Sugestões e reclamações</h2><p class="sub">Enviadas pelos pais no portal.</p>
+    <div class="barra"><select id="fMsg">${[["abertos","Por resolver"],["resolvido","Resolvidos"],["todos","Todos"]].map(([v,n]) => `<option value="${v}" ${v===filtroMsg?"selected":""}>${n}</option>`).join("")}</select></div>
+    <div id="listaMsgs"></div>`;
+  $("#fMsg").onchange = e => { filtroMsg = e.target.value; listaMsgs(); };
+  listaMsgs();
+}
+function listaMsgs(){
+  const el = $("#listaMsgs"); if(!el) return;
+  const l = msgs.filter(m => filtroMsg === "todos" || (filtroMsg === "resolvido") === (m.estado === "resolvido"));
+  const n = e => msgs.filter(m => m.estado === e).length;
+  el.innerHTML = `<div class="resumo"><span>Novos: ${n("novo")}</span><span>Anotados: ${n("anotado")}</span><span>Resolvidos: ${n("resolvido")}</span></div>` +
+    (l.length ? l.map(m => `<div class="caixa" style="margin-bottom:12px"><span class="etq ${m.estado === "resolvido" ? "ok" : "nao"}">${esc(ESTADOS[m.estado] || m.estado)}</span>
+      <b style="margin-left:6px">${esc(m.tipo)}</b> <small>${m.criadoEm?.toDate ? m.criadoEm.toDate().toLocaleDateString("pt-PT") : ""}</small>
+      <p style="margin:8px 0;white-space:pre-wrap">${esc(m.texto)}</p><small>${esc(m.nomeEncarregado)} · aluno: ${esc(nomeAluno(m.alunoId))}</small>
+      ${m.resposta ? `<p style="margin:8px 0"><b>Resposta:</b> ${esc(m.resposta)}</p>` : ""}
+      <div style="margin-top:8px">${m.estado === "novo" ? `<button class="btn peq" data-act="msgAnotar" data-id="${m.id}">Marcar anotado</button> ` : ""}
+        ${m.estado !== "resolvido" ? `<button class="btn peq" data-act="msgResolver" data-id="${m.id}">Resolvido</button> ` : ""}
+        <button class="btn sec peq" data-act="msgResponder" data-id="${m.id}">Responder</button>
+        <button class="btn sec peq" data-act="msgApagar" data-id="${m.id}">Apagar</button></div></div>`).join("")
+    : `<div class="caixa vazio">Nada nesta lista.</div>`);
+}
+const gravarMsg = (id, d) => setDoc(doc(fs, "mensagens", id), d, { merge:true }).catch(erroGravar);
+function msgResponder(id){
+  const t = prompt("Resposta que o encarregado vai ver:", msgs.find(m => m.id === id)?.resposta || "");
+  if(t !== null) gravarMsg(id, { resposta:t.trim().slice(0, 1000) });
 }
 
 /* ---------- Definições ---------- */
@@ -857,7 +967,7 @@ function vDef(){
       if(!confirm("Isto junta os dados da cópia aos actuais (e repõe os que tenham sido alterados). Continuar?")) return;
       const ops = [
         ...d.alunos.map(({id, ...resto}) => [doc(fs, "alunos", id), resto]),
-        ...d.pagamentos.map(({alunoId, mes, valor, data}) => [doc(fs, "pagamentos", alunoId + "_" + mes), { alunoId, mes, valor, data }])
+        ...d.pagamentos.map(({alunoId, mes, valor, data, transporte}) => [doc(fs, "pagamentos", alunoId + "_" + mes), { alunoId, mes, valor, data, transporte:transporte || 0 }])
       ];
       try{
         for(let i = 0; i < ops.length; i += 400){
@@ -876,7 +986,7 @@ function descarregar(nome, conteudo, tipo){
 }
 function backup(){
   const pagamentos = [];
-  Object.entries(pag).forEach(([alunoId, meses]) => Object.entries(meses).forEach(([mes, p]) => pagamentos.push({ alunoId, mes, valor:p.valor, data:p.data })));
+  Object.entries(pag).forEach(([alunoId, meses]) => Object.entries(meses).forEach(([mes, p]) => pagamentos.push({ alunoId, mes, valor:p.valor, data:p.data, transporte:p.transporte || 0 })));
   descarregar(`copia-${CONFIG.prefixoNumero}-${hoje()}.json`, JSON.stringify({ alunos, pagamentos }), "application/json");
 }
 
@@ -917,7 +1027,9 @@ document.addEventListener("click", e => {
      fechar:() => $("#dlg").close(), pagar:() => pagar(id), confAviso:() => confAviso(id), presMarcar:() => presMarcar(id, b.dataset.e), presTodos, presGuardar, presLimpar:() => presLimpar(id), rejAviso:() => rejAviso(id), csv, imprimirLista, backup,
      aceitar:() => abrirForm(null, pres.find(x => x.id === id)), recusar:() => recusarPre(id), copiarLink,
      aprovar:() => aprovar(id), recusarPedido:() => recusarPedido(id), addAlunoPai:() => addAlunoPai(id), removerPai:() => removerPai(id),
-     copiarLinkPortal, sincPortal,
+     copiarLinkPortal, sincPortal, imprimirSit,
+     msgAnotar:() => gravarMsg(id, { estado:"anotado" }), msgResolver:() => gravarMsg(id, { estado:"resolvido" }), msgResponder:() => msgResponder(id),
+     msgApagar:() => { if(confirm("Apagar esta mensagem?")) deleteDoc(doc(fs, "mensagens", id)).catch(erroGravar); },
      delNota:() => { if(confirm("Apagar esta nota?")) deleteDoc(doc(fs, "alunos", selAcomp, "notas", id)).catch(erroGravar); },
      delComp:() => { if(confirm("Apagar este registo?")) deleteDoc(doc(fs, "alunos", selAcomp, "comportamento", id)).catch(erroGravar); },
      delAviso:() => { if(confirm("Apagar este aviso?")) deleteDoc(doc(fs, "avisos", id)).catch(erroGravar); }

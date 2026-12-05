@@ -33,7 +33,7 @@ label{display:block;font-weight:600;font-size:.93rem;margin:14px 0 5px}
 input[type=text],input[type=tel],input[type=date],select{
   width:100%;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:11px 12px}
 .disc{background:var(--soft);border-radius:8px;padding:4px 14px 14px;margin-top:12px}
-.disc[hidden]{display:none}
+.disc[hidden],.aviso[hidden]{display:none}
 .chk{display:flex;gap:10px;align-items:flex-start;margin-top:18px;font-size:.92rem}
 .chk input{width:22px;height:22px;flex:none;margin-top:2px}
 .btn{width:100%;margin-top:20px;background:var(--green);color:var(--on-green);border:0;border-radius:6px;padding:13px 16px;font-weight:700;cursor:pointer}
@@ -89,6 +89,8 @@ function mostrarForm(){
       <label for="nivel">Nível em que pretende inscrever-se</label>
       <select id="nivel" required>${opcoes(CLASSES, "Escolher…")}</select>
 
+      <p class="aviso" id="domBox" hidden></p>
+
       <div class="disc" id="discBox" hidden>
         <label for="d1">Disciplina 1</label>
         <select id="d1">${opcoes(CONFIG.disciplinasAdmissao, "Escolher…")}</select>
@@ -123,6 +125,10 @@ function mostrarForm(){
   const mostrarDisc = () => {
     const adm = $("#nivel").value === CONFIG.classeAdmissao;
     $("#discBox").hidden = !adm;
+    const dom = $("#nivel").value === CONFIG.classeDomicilio;
+    $("#domBox").hidden = !dom;
+    $("#domBox").textContent = dom ? "Aulas domiciliares: " + CONFIG.classes.find(c => c.nome === CONFIG.classeDomicilio).mensalidade + " MT por mês. Se houver transporte, há uma taxa conforme a distância." : "";
+    if(dom) $("#turno").value = "Domicílio";
     $("#d1").required = adm; $("#d2").required = adm;
   };
   $("#nivel").onchange = mostrarDisc;
